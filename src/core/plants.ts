@@ -18,14 +18,15 @@ export interface PlantDef {
   growMs: number; // durée pour atteindre la taille adulte, en temps réel
   adultHeight: number; // hauteur adulte (m)
   spacing: number; // distance minimale entre deux plantes de cette espèce (m)
+  mound: number; // rayon de la motte de terre posée à l'endroit planté (m) : elle sert de repère avant que ça pousse
 }
 
 // Durées voulues par le joueur (1.46) : « plus rapide ». Carotte 4 jours, tournesol 2 semaines, noisetier 2 mois, chêne 1 an.
 export const PLANTS: Record<PlantSpecies, PlantDef> = {
-  carrot: { name: 'Carotte', fem: true, growMs: 4 * DAY_MS, adultHeight: 0.35, spacing: 0.4 },
-  sunflower: { name: 'Tournesol', fem: false, growMs: 14 * DAY_MS, adultHeight: 1.9, spacing: 0.8 },
-  hazel: { name: 'Noisetier', fem: false, growMs: 60 * DAY_MS, adultHeight: 3.2, spacing: 1.6 },
-  oak: { name: 'Chêne', fem: false, growMs: 365 * DAY_MS, adultHeight: 8, spacing: 3 },
+  carrot: { name: 'Carotte', fem: true, growMs: 4 * DAY_MS, adultHeight: 0.35, spacing: 0.4, mound: 0.2 },
+  sunflower: { name: 'Tournesol', fem: false, growMs: 14 * DAY_MS, adultHeight: 1.9, spacing: 0.8, mound: 0.26 },
+  hazel: { name: 'Noisetier', fem: false, growMs: 60 * DAY_MS, adultHeight: 3.2, spacing: 1.6, mound: 0.32 },
+  oak: { name: 'Chêne', fem: false, growMs: 365 * DAY_MS, adultHeight: 8, spacing: 3, mound: 0.42 },
 };
 
 export const MAX_PLANTS = 5000; // plafond de plantes (le plafond général des modifications est de 20 000)

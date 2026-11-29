@@ -2,12 +2,14 @@
 // On ne dessine que celles qui sont près du joueur. Positions en repère du rendu (monde − origine flottante) : jamais de coordonnée du monde pour la carte graphique.
 
 import * as THREE from 'three';
-import { growth, plantHeight } from '../core/plants';
+import { PLANTS, growth, plantHeight } from '../core/plants';
 import type { EditStore, WorldEdit } from '../core/worldEdits';
 import { buildPlant } from './plantModel';
 
 const SHOW_RADIUS = 250; // on dessine ce qui est à moins de 250 m
 const STONE_GEO = new THREE.IcosahedronGeometry(1, 1); // une pierre arrondie, partagée par toutes
+const MOUND_GEO = new THREE.SphereGeometry(1, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2); // demi-sphère : le dessus d'une motte de terre
+const MOUND_MATS = [0x5b4030, 0x523926, 0x654733].map((c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true })); // trois terres brunes légèrement différentes
 const STONE_MATS = [0x8a8a84, 0x7a7c7a, 0x9a978e].map((c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true })); // trois gris légèrement différents
 
 // Petit nombre pseudo-aléatoire stable à partir d'un texte (la même pierre est toujours pareille).
@@ -15,6 +17,20 @@ function hash01(text: string, k: number): number {
   let h = 2166136261 ^ k;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return ((h >>> 0) % 10000) / 10000;
+}
+
+// Fabrique la plante posée : une petite motte de terre (qui reste, pour repérer l'endroit avant que ça pousse) et la plante au-dessus, mise à l'échelle plus tard.
+function buildPlanted(species: NonNullable<WorldEdit['species']>, id: string): THREE.Group {
+  const g = new THREE.Group();
+  const r = PLANTS[species].mound * (0.9 + hash01(id, 60) * 0.2); // rayon de la motte, un peu différent d'une plante à l'autre
+  const mound = new THREE.Mesh(MOUND_GEO, MOUND_MATS[Math.floor(hash01(id, 61) * MOUND_MATS.length)]);
+  mound.scale.set(r, r * 0.38, r * (0.9 + hash01(id, 62) * 0.2)); // aplatie : une butte basse
+  mound.position.y = -0.01; // enfoncée à peine dans le sol : pas de fente claire autour
+  g.add(mound);
+  const plant = buildPlant(species, id);
+  plant.name = 'plant'; // retrouvée plus tard pour la faire grandir
+  g.add(plant);
+  return g;
 }
 
 // Fabrique un cairn : cinq pierres empilées, de plus en plus petites, un peu décalées.
@@ -50,14 +66,14 @@ export class EditObjects {
       keep.add(e.id);
       let g = this.shown.get(e.id);
       if (!g) {
-        g = e.type === 'plant' && e.species ? buildPlant(e.species, e.id) : buildCairn(e); // une plante ou un cairn
+        g = e.type === 'plant' && e.species ? buildPlanted(e.species, e.id) : buildCairn(e); // une plante (avec sa motte) ou un cairn
         g.rotation.y = e.yaw;
         this.scene.add(g);
         this.shown.set(e.id, g);
         this.baseY.set(e.id, heightAt(e.x, e.z)); // le sol sous le cairn
       }
       g.position.set(e.x - ox, this.baseY.get(e.id) ?? 0, e.z - oz); // repère du rendu
-      if (e.type === 'plant' && e.species) g.scale.setScalar(plantHeight(e.species, growth(e.species, e.t, nowMs))); // la plante grandit avec le temps écoulé depuis sa plantation
+      if (e.type === 'plant' && e.species) g.getObjectByName('plant')?.scale.setScalar(plantHeight(e.species, growth(e.species, e.t, nowMs))); // la plante grandit avec le temps écoulé depuis sa plantation ; la motte garde sa taille
     }
     for (const [id, g] of this.shown) {
       if (keep.has(id)) continue;

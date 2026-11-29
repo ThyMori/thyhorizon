@@ -1,11 +1,12 @@
 // Tests des poses de la main : poses possibles, mélange.
 import { describe, expect, it } from 'vitest';
-import { HOLD_COMPASS, RELAXED, blendPose, poseIsPossible } from './handPose';
+import { HOLD_COMPASS, HOLD_SEED, RELAXED, blendPose, poseIsPossible } from './handPose';
 
 describe('poses de la main', () => {
   it('les poses fournies sont humainement possibles', () => {
     expect(poseIsPossible(RELAXED)).toBe(true);
     expect(poseIsPossible(HOLD_COMPASS)).toBe(true);
+    expect(poseIsPossible(HOLD_SEED)).toBe(true); // la main qui porte une graine est aussi possible
   });
   it('tenir la boussole plie plus les doigts que la main détendue', () => {
     for (let f = 0; f < 4; f++) expect(HOLD_COMPASS.fingers[f]![0]).toBeGreaterThan(RELAXED.fingers[f]![0]);

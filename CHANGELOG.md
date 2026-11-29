@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.48.0 — 2026-11-29
+
+Motte de terre à l'endroit planté ; la graine choisie est tenue dans la main droite
+
 ## 1.47.0 — 2026-11-29
 
 Console du jeu (touche / ou ²) : avance du temps, téléportation, plantes, météo, neige

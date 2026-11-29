@@ -144,3 +144,12 @@ describe('plantes dans les modifications du monde', () => {
     expect(growth(e.species!, e.t, T0 + 7 * DAY_MS)).toBeCloseTo(0.5, 9); // tournesol : mi-croissance au bout d'une semaine
   });
 });
+
+describe('motte de terre (1.48)', () => {
+  it('chaque espèce a une motte visible mais qui tient dans son espace', () => {
+    for (const sp of PLANT_SPECIES) {
+      expect(PLANTS[sp].mound).toBeGreaterThan(0.1); // assez large pour se repérer
+      expect(PLANTS[sp].mound).toBeLessThanOrEqual(PLANTS[sp].spacing / 2); // deux mottes voisines ne se chevauchent pas
+    }
+  });
+});

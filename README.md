@@ -464,6 +464,13 @@ Sans objet : jeu local, sans compte ni serveur.
 - Pas encore : `donner` (objets), il n'y a pas d'inventaire avant l'étape 3 ; il s'ajoutera à `COMMAND_DOCS` à ce moment-là.
 - Vérifié : 19 tests de lecture des commandes ; en navigateur sans `?debug`, ouverture par ² et /, chaque commande répond (avance de 30 jours, heure, téléportation au Sahara, chêne planté, météo, neige, position), Tab, Échap ; fenêtre à 360 px sans débordement ; aucune erreur. Pas vérifié : avec un vrai clavier AZERTY (j'ai simulé les touches), ni sur téléphone.
 
+## 1.48 — Motte de terre et graine dans la main
+
+- **Une petite motte de terre** reste à l'endroit où tu as planté (`render/editObjects.ts`, `buildPlanted`) : tu repères la plantation avant que ça pousse. Son rayon dépend de l'espèce (`PLANTS[...].mound`, de 20 cm pour la carotte à 42 cm pour le chêne, toujours moins que la moitié de l'écart minimum entre deux plants). Elle ne grandit pas : seule la plante au-dessus grandit. Elle ne bloque pas le passage (comme la plante).
+- **La main droite porte la graine choisie**, paume vers le haut, quand tu es à pied : une petite carotte, des graines rayées de tournesol, des noisettes, des glands (`render/heldItem.ts`, un peu plus gros que nature pour rester lisibles). La molette ou 1 à 4 changent l'objet tenu. À bord ou en vol, la main reste détendue et vide. Le passage détendue / paume en l'air est adouci (`HOLD_SEED` dans `core/handPose.ts`).
+- Vérifié : 741 tests (dont celui des mottes et de la pose) ; captures en navigateur : motte de carotte et de chêne visibles au sol, glands et carotte dans la main droite, aucune erreur. Pas vérifié : la graine de tournesol vue de près (elle est petite : ~1,5 cm, grossie ×1,8), le rendu sur téléphone.
+- Pas encore : la motte ne disparaît pas quand la plante est adulte (voulu : repère permanent), et l'objet tenu ne s'anime pas au moment de planter.
+
 ## Feuille de route
 **Planète cousine de la Terre** (monde inventé, relief et climats guidés par la vraie Terre, départ à Lannion) :
 1. ✅ Coordonnées lat/long + vrai soleil et saisons (1.2.0)

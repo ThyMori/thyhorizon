@@ -26,6 +26,14 @@ export const HOLD_COMPASS: HandPose = {
   thumbSwing: -0.25, // le pouce se rapproche pour retenir le boîtier
 };
 
+// Main ouverte en coupe, paume vers le haut : elle porte la graine ou le plant qu'on va planter (doigts un peu repliés, pouce relevé).
+export const HOLD_SEED: HandPose = {
+  fingers: [[0.42, 0.5, 0.3], [0.46, 0.55, 0.32], [0.52, 0.58, 0.34], [0.58, 0.58, 0.36]],
+  spread: [-0.04, 0, 0.05, 0.1],
+  thumb: [0.12, 0.15, 0.15],
+  thumbSwing: -0.1,
+};
+
 const mixJoints = (a: Joints, b: Joints, t: number): Joints => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 // Mélange deux poses (t = 0 donne a, t = 1 donne b).

@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { twoBoneIK, V3 } from '../core/arm';
 import { wrapPi } from '../core/compass';
 import { clamp, lerp } from '../core/math';
-import { HOLD_COMPASS, RELAXED, blendPose } from '../core/handPose';
+import { HOLD_COMPASS, HOLD_SEED, RELAXED, blendPose } from '../core/handPose';
+import { PLANT_SPECIES, type PlantSpecies } from '../core/plants';
+import { buildHeld } from './heldItem';
 import { CompassModel } from './compassModel';
 import { Hand } from './hand';
 
@@ -33,6 +35,7 @@ export interface AvatarFrame {
   raise: number; // 0 = boussole tenue bas, 1 = levée devant les yeux pour la lire
   blend: number; // 0 = première personne, 1 = troisième
   showHands: boolean; // réglage : montrer les bras en première personne
+  held: PlantSpecies | null; // ce qu'on tient dans la main droite (la graine à planter), ou rien
 }
 
 // Pose un cylindre de rayon fixe entre deux points (le cylindre de base a une hauteur de 1).
@@ -92,6 +95,8 @@ export class Avatar {
   private vPitch = 0;
   private bodyYaw = 0;
   private raise = 0;
+  private holdBlend = 0; // 0 = main droite détendue, 1 = elle porte la graine (se fait en douceur)
+  private readonly held = new Map<PlantSpecies, THREE.Group>(); // un objet tenu par espèce, un seul visible
   private phase = 0; // phase de la marche
   private shadows = false;
   private first = true;
@@ -106,6 +111,12 @@ export class Avatar {
     this.compass.group.rotation.set(0, Math.PI, 0); // le cadran regarde à l'opposé de la paume, le haut du cadran vers les doigts
     this.left.hand.setPose(HOLD_COMPASS);
     this.right.hand.setPose(RELAXED);
+    for (const sp of PLANT_SPECIES) {
+      const item = buildHeld(sp);
+      item.visible = false;
+      this.right.hand.root.add(item); // dans la main droite : il la suit
+      this.held.set(sp, item);
+    }
     this.buildBody();
     this.group.traverse((o) => (o.frustumCulled = false)); // les pièces bougent à chaque image : pas de découpage par la caméra
     parent.add(this.group);
@@ -175,6 +186,8 @@ export class Avatar {
     this.body.visible = third;
     this.setShadows(third);
     this.compass.setCard(f.compassCard);
+    this.holdBlend += ((f.held ? 1 : 0) - this.holdBlend) * (1 - Math.exp(-9 * dt)); // la main se tourne vers le haut quand on tient une graine
+    for (const [sp, item] of this.held) item.visible = f.held === sp && this.holdBlend > 0.4; // seul l'objet choisi se voit
     if (!this.arms.visible && !third) return;
 
     // Repère de la vue (cap + inclinaison atténuée + un peu du roulis du bateau).
@@ -197,17 +210,24 @@ export class Avatar {
     this.left.hand.root.position.copy(wristL);
     this.left.hand.root.quaternion.copy(qL);
 
-    // Main droite : détendue, balance doucement.
-    const wristR = toWorld(0.2 + Math.sin(this.phase + Math.PI) * 0.008 * sway, -0.255 + Math.sin(this.phase * 2 + 1) * 0.01 * sway - breathe, -0.4);
-    const qR = qView
+    // Main droite : détendue, ou tendue paume en l'air pour porter la graine à planter.
+    const h = this.holdBlend;
+    const wristR = toWorld(lerp(0.2, 0.17, h) + Math.sin(this.phase + Math.PI) * 0.008 * sway, lerp(-0.255, -0.285, h) + Math.sin(this.phase * 2 + 1) * 0.01 * sway - breathe, -0.4);
+    const qRelax = qView
       .clone()
       .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, 0, 0)))
       .multiply(Q0)
       .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -1.1, 0)));
+    const qHold = qView
+      .clone()
+      .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.45, 0, 0))) // même inclinaison que la main gauche
+      .multiply(Q0)
+      .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0))); // paume vers le haut
+    const qR = qRelax.slerp(qHold, h); // passage en douceur de l'une à l'autre
     this.right.hand.root.position.copy(wristR);
     this.right.hand.root.quaternion.copy(qR);
     this.left.hand.setPose(blendPose(HOLD_COMPASS, HOLD_COMPASS, 0));
-    this.right.hand.setPose(RELAXED);
+    this.right.hand.setPose(blendPose(RELAXED, HOLD_SEED, h));
 
     // Épaules : elles suivent le corps (cap seulement), pas la tête.
     const cy = Math.cos(this.bodyYaw);

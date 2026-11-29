@@ -803,6 +803,7 @@ export class Game {
       raise: c.locked && c.down('KeyG') ? 1 : 0,
       blend: this.viewBlend,
       showHands: this.settings.showHands,
+      held: this.boat.aboard || c.fly ? null : PLANT_SPECIES[this.plantIndex] ?? null, // la graine choisie, tenue à pied
     });
     if (this.viewBlend > 0) {
       // Troisième personne : la caméra recule derrière l'épaule, sans passer sous le sol.

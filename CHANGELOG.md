@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.49.1 — 2026-11-29
+
+Outil d'essai __thy.trees (repérer un arbre pour tester l'abattage)
+
 ## 1.49.0 — 2026-11-29
 
 Abattre un arbre à la hache, souche, tronc, rondins, inventaire avec poids (étape 3a)

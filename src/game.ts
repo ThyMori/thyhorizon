@@ -1227,6 +1227,7 @@ export class Game {
         for (let t = 0; t < seconds; t += 0.1) last = this.woodwork.update(0.1, true);
         return last;
       },
+      trees: (x, z) => this.controls.trees.nearby(x, z).filter((t) => !t.form).map((t) => ({ x: t.x, z: t.z, size: t.size, kind: t.kind })), // essais : arbres vivants autour d'un point
       pick: (drop) => (drop ? this.woodwork.drop() : this.woodwork.pickUp()), // essais : E / Maj+E
       inventory: () => ({ ...this.inventory, load: loadText(this.inventory) }),
       wood: () => this.edits.all().filter((e) => ['stump', 'trunk', 'log'].includes(e.type)).map((e) => ({ id: e.id, type: e.type, x: Math.round(e.x * 10) / 10, z: Math.round(e.z * 10) / 10, size: e.size, kind: e.kind })),

@@ -26,6 +26,7 @@ declare global {
       villages(): { shown: number; names: string[]; near: { name: string; x: number; z: number; r: number; houses: number; style: string; signs: { x: number; z: number; boards: number }[] }[] }; // villages dessinés (essais)
       plant(species: string): void; // plante devant soi, sans capturer la souris (essais)
       chop(seconds: number): unknown; // fait travailler la hache (essais)
+      trees(x: number, z: number): { x: number; z: number; size: number; kind: string }[]; // arbres vivants autour d'un point (essais)
       pick(drop: boolean): void; // ramasse ou pose un rondin (essais)
       inventory(): Record<string, unknown>; // ce qu'on porte (essais)
       wood(): { id: string; type: string; x: number; z: number; size?: number; kind?: string }[]; // souches, troncs, rondins (essais)

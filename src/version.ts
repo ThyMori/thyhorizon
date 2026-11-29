@@ -1,3 +1,3 @@
 // Numéro de version affiché dans le jeu. Ne JAMAIS modifier à la main :
 // il est mis à jour par « npm run bump » (scripts/bump-version.mjs).
-export const VERSION = '1.49.1';
+export const VERSION = '1.50.0';

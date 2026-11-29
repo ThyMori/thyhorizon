@@ -7,9 +7,9 @@ import { TREE_KINDS, TreeKindName } from './forestry';
 import { PLANT_SPECIES, PlantSpecies } from './plants';
 import { WORLD_VERSION } from './worldVersion';
 
-// cairn et plant (1.29, 1.46) ; stump = souche d'un arbre abattu, trunk = tronc couché, log = rondin posé par terre (1.49)
-export type EditType = 'cairn' | 'plant' | 'stump' | 'trunk' | 'log';
-export const EDIT_TYPES: readonly EditType[] = ['cairn', 'plant', 'stump', 'trunk', 'log'];
+// cairn et plant (1.29, 1.46) ; stump = souche d'un arbre abattu, trunk = tronc couché, log = rondin posé par terre (1.49) ; wall = mur de bois de 2 m (1.50)
+export type EditType = 'cairn' | 'plant' | 'stump' | 'trunk' | 'log' | 'wall';
+export const EDIT_TYPES: readonly EditType[] = ['cairn', 'plant', 'stump', 'trunk', 'log', 'wall'];
 const WOOD_TYPES: readonly EditType[] = ['stump', 'trunk', 'log']; // les types qui portent une taille d'arbre et une essence
 export const isWoodType = (t: EditType): boolean => WOOD_TYPES.includes(t);
 export const PLAYER_AUTHOR = 'moi'; // auteur par défaut : le joueur de cet ordinateur (le partage avec d'autres joueurs viendra plus tard)
@@ -108,7 +108,9 @@ export class EditStore {
   // Les modifications à moins de `radius` mètres de (x, z).
   near(x: number, z: number, radius: number): WorldEdit[] {
     const r2 = radius * radius;
-    return this.all().filter((e) => d2(e.x, e.z, x, z) <= r2);
+    const out: WorldEdit[] = [];
+    for (const e of this.items.values()) if (d2(e.x, e.z, x, z) <= r2) out.push(e); // sans copier toute la liste (appelé à chaque image pour les murs)
+    return out;
   }
 
   // La plus proche, dans le rayon donné (ou null), éventuellement d'un type précis.

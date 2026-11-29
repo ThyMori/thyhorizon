@@ -3,9 +3,10 @@
 // prévient les ouvriers de tuiles. Elle ne dessine rien : le dessin des souches, troncs et rondins est dans render/editObjects.ts.
 
 import { FelledIndex } from '../core/felled';
-import { REACH, chopSeconds, cutSeconds, distToSegment, inFront, logPositions, logsFromTree, stepChop, trunkLength } from '../core/forestry';
+import { PLANKS_PER_LOG, REACH, SAW_SECONDS, chopSeconds, cutSeconds, distToSegment, inFront, logPositions, logsFromTree, stepChop, trunkLength } from '../core/forestry';
 import { CARRY_LIMIT_KG, ITEMS, Inventory, addItem, canCarry, loadText, removeItem } from '../core/inventory';
 import { TRUNK_BASE, trunkRadius } from '../core/trees';
+import { WALL_HEIGHT, WALL_PLANKS, WallSpot, wallRefusal, wallSpotFor, wallToRemove, wallEnds } from '../core/walls';
 import type { EditStore, WorldEdit } from '../core/worldEdits';
 import type { PlayerControls } from './controls';
 import type { ChunkManager } from '../world/chunkManager';
@@ -21,6 +22,7 @@ export interface WoodworkDeps {
   setInventory(inv: Inventory): void;
   refusal(): string | null; // pourquoi on ne peut pas travailler maintenant (à bord, monde en chargement…), ou null
   say(message: string): void; // un message à l'écran
+  isFirm(x: number, z: number): boolean; // le sol y est-il ferme (pas de l'eau profonde) ? sert à poser un mur
 }
 
 // Une cible de la hache : un arbre debout ou un tronc couché.
@@ -174,5 +176,73 @@ export class Woodwork {
       this.d.controls.trees.clear();
     }
   }
-}
 
+  // ---------- Scie (1.50) ----------
+
+  // F avec la scie en main vient d'être pressée : on dit ce qu'il manque.
+  beginSaw(): void {
+    const reason = this.d.refusal();
+    if (reason) return this.d.say(reason);
+    if (this.d.getInventory().log < 1) this.d.say('Il te faut un rondin dans les bras : ramasse-en un avec E, puis maintiens F, la scie en main.');
+  }
+
+  // Scie un rondin porté (F tenue, scie en main) : six planches. Même charge qu'avant (6 × 4 kg = 24 kg), donc toujours possible.
+  saw(dt: number, holding: boolean): WorkStatus | null {
+    if (!holding || this.d.refusal()) return null;
+    const inv = this.d.getInventory();
+    if (inv.log < 1) return null;
+    const step = stepChop(this.progress.get('saw') ?? 0, dt, SAW_SECONDS);
+    if (!step.done) {
+      this.progress.set('saw', step.progress);
+      return { label: 'Scier le rondin', fraction: step.progress / SAW_SECONDS };
+    }
+    this.progress.delete('saw');
+    this.d.setInventory({ ...inv, log: inv.log - 1, plank: inv.plank + PLANKS_PER_LOG });
+    this.d.say(`${PLANKS_PER_LOG} planches : tu en portes ${inv.plank + PLANKS_PER_LOG}. Mode bâtir : N jusqu'à la planche, puis clic pour poser un mur.`);
+    return null;
+  }
+
+  // ---------- Murs (1.50) ----------
+
+  // Les murs posés autour d'un point (pour la collision).
+  wallsNear(x: number, z: number): WallSpot[] {
+    return this.d.edits.near(x, z, 6).filter((e) => e.type === 'wall').map((e) => ({ x: e.x, z: e.z, yaw: e.yaw }));
+  }
+
+  // Où irait le mur, et la pose est-elle possible ? (pour l'aperçu et pour le clic)
+  previewWall(): { spot: WallSpot; reason: string | null } {
+    const c = this.d.controls;
+    const spot = wallSpotFor(c.x, c.z, c.yaw);
+    let reason = wallRefusal(spot, c.x, c.z, this.wallsNear(spot.x, spot.z));
+    if (!reason) {
+      const e = wallEnds(spot);
+      const points: Array<[number, number]> = [[spot.x, spot.z], [e.ax, e.az], [e.bx, e.bz]];
+      if (points.some(([x, z]) => c.blockedAt(x, z))) reason = 'Un arbre, un rocher ou autre chose occupe la place.';
+      else if (points.some(([x, z]) => !this.d.isFirm(x, z))) reason = 'On ne bâtit pas dans l\'eau.';
+    }
+    return { spot, reason };
+  }
+
+  // Clic en mode bâtir : pose un mur (4 planches) ou, avec Maj, retire celui qu'on vise et rend ses planches.
+  clickWall(remove: boolean): void {
+    const reason = this.d.refusal();
+    if (reason) return this.d.say(reason);
+    const c = this.d.controls;
+    const inv = this.d.getInventory();
+    if (remove) {
+      const target = wallToRemove(c.x, c.z, c.yaw, this.wallsNear(c.x, c.z));
+      const edit = target ? this.d.edits.nearest(target.x, target.z, 0.1, 'wall') : null;
+      if (!edit) return this.d.say('Aucun mur à retirer : regarde-en un, à moins de 2 m.');
+      if (!canCarry(inv, 'plank', WALL_PLANKS)) return this.d.say(`Trop lourd pour reprendre les planches (${loadText(inv)}) : allège-toi d'abord.`);
+      if (!this.d.edits.remove(edit.id)) return;
+      this.d.setInventory({ ...inv, plank: inv.plank + WALL_PLANKS });
+      return this.d.say(`Mur retiré : ${WALL_PLANKS} planches récupérées.`);
+    }
+    if (inv.plank < WALL_PLANKS) return this.d.say(`Il faut ${WALL_PLANKS} planches pour un mur (tu en as ${inv.plank}). Scie un rondin : scie en main (N), F tenue.`);
+    const { spot, reason: why } = this.previewWall();
+    if (why) return this.d.say(why);
+    if (!this.d.edits.add('wall', spot.x, spot.z, spot.yaw, worldClock.now())) return this.d.say('Trop de constructions : retires-en avant d\'en poser.');
+    this.d.setInventory({ ...inv, plank: inv.plank - WALL_PLANKS });
+    this.d.say(`Mur posé (${(WALL_HEIGHT).toFixed(1)} m de haut). Il te reste ${inv.plank - WALL_PLANKS} planches. Maj+clic retire un mur.`);
+  }
+}

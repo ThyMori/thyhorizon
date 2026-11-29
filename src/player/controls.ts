@@ -7,6 +7,7 @@ import { CROUCH_EYE_HEIGHT, EYE_HEIGHT, MoveInput, flyDelta, keyLookDelta, smoot
 import type { SaveData } from '../core/save';
 import type { Terrain } from '../core/terrain';
 import { RockObstacles } from '../core/rockCollide';
+import { WallSpot, pushOutOfWalls } from '../core/walls';
 import { FelledIndex, combineBlockers } from '../core/felled';
 import { PLAYER_RADIUS, TreeObstacles } from '../core/treeCollide';
 import type { VillageSystem } from '../core/villageSystem';
@@ -34,6 +35,9 @@ export class PlayerControls {
   onUseKey: (() => void) | null = null; // F : début d'un travail à la hache (la suite se lit tant que F est tenue)
   onPickKey: ((drop: boolean) => void) | null = null; // E : ramasser ; Maj+E : poser
   onInventoryKey: (() => void) | null = null; // J : l'inventaire
+  onToolKey: (() => void) | null = null; // N : outil suivant dans la main (hache, scie, planche, graine)
+  onClick: ((shift: boolean) => void) | null = null; // clic gauche (souris capturée, à pied) : poser un mur ; Maj+clic : le retirer
+  wallsNear: ((x: number, z: number) => WallSpot[]) | null = null; // les murs posés autour d'un point (le jeu les fournit : on ne les traverse pas)
   onSpeciesKey: ((choice: number | 'next' | 'previous') => void) | null = null; // touches 1 à 4 (0 à 3) ou molette : choisir l'espèce à planter
   onConstellationsKey: (() => void) | null = null; // appelé quand on appuie sur L (constellations)
   onMapKey: (() => void) | null = null; // appelé quand on appuie sur M (carte du monde)
@@ -73,6 +77,9 @@ export class PlayerControls {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear()); // si la fenêtre perd le focus, on lâche toutes les touches
     document.addEventListener('mousemove', (e) => this.onMouseMove(e));
+    document.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && this.locked && !this.aboard) this.onClick?.(e.shiftKey); // clic gauche à pied, souris capturée
+    });
     document.addEventListener('pointerlockchange', () => this.keys.clear()); // changement de capture : on repart de zéro
   }
 
@@ -148,7 +155,8 @@ export class PlayerControls {
         const r = stepWalk(this.terrain, this.x, this.z, this.yaw, input, dt);
         const t = this.trees.resolve(r.x, r.z); // pas de passage à travers les troncs : on glisse autour
         const p = this.rocks.resolve(t.x, t.z); // ni à travers les rochers
-        const q = this.villages ? this.villages.resolve(p.x, p.z, PLAYER_RADIUS) : p; // ni à travers les murs des maisons
+        const v = this.villages ? this.villages.resolve(p.x, p.z, PLAYER_RADIUS) : p; // ni à travers les murs des maisons
+        const q = this.wallsNear ? pushOutOfWalls(this.wallsNear(v.x, v.z), v.x, v.z, PLAYER_RADIUS) : v; // ni à travers les murs que tu as bâtis
         this.x = q.x;
         this.z = q.z;
         if (r.blocked && this.blockedCooldown === 0 && (input.forward !== 0 || input.right !== 0)) {
@@ -170,7 +178,8 @@ export class PlayerControls {
   blockedAt(x: number, z: number): boolean {
     const t = this.trees.resolve(x, z);
     const p = this.rocks.resolve(t.x, t.z);
-    return t.x !== x || t.z !== z || p.x !== t.x || p.z !== t.z; // le point a été poussé : il était dans un obstacle
+    const w = this.wallsNear ? pushOutOfWalls(this.wallsNear(p.x, p.z), p.x, p.z, 0.2) : p; // un mur occupe aussi la place
+    return t.x !== x || t.z !== z || p.x !== t.x || p.z !== t.z || w.x !== p.x || w.z !== p.z; // le point a été poussé : il était dans un obstacle
   }
 
   // Une touche physique est-elle enfoncée en ce moment ? (utilisé par le bateau pour la barre et l'écoute)
@@ -203,6 +212,7 @@ export class PlayerControls {
     if (e.code === 'KeyF' && !e.repeat) this.onUseKey?.(); // F (tenue) : travailler avec la hache ; l'avancement se lit avec down('KeyF')
     if (e.code === 'KeyE' && !e.repeat) this.onPickKey?.(e.shiftKey); // E : ramasser le rondin le plus proche ; Maj+E : en poser un
     if (e.code === 'KeyJ') this.onInventoryKey?.(); // J : ouvrir ou fermer l'inventaire
+    if (e.code === 'KeyN' && !e.repeat) this.onToolKey?.(); // N : outil suivant dans la main
     if (/^Digit[1-4]$/.test(e.code)) this.onSpeciesKey?.(Number(e.code.slice(5)) - 1); // 1 à 4 : choisir la plante
     if (e.code === 'KeyL') this.onConstellationsKey?.(); // L : traits des constellations
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); // pas de défilement de page

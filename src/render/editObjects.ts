@@ -6,7 +6,8 @@ import { stumpState } from '../core/forestry';
 import { PLANTS, growth, plantHeight } from '../core/plants';
 import type { EditStore, WorldEdit } from '../core/worldEdits';
 import { buildPlant } from './plantModel';
-import { STUMP_HEIGHT, buildLog, buildStump, buildTrunk, stumpMaterials } from './woodModel';
+import { wallEnds } from '../core/walls';
+import { STUMP_HEIGHT, WALL_SINK, buildLog, buildStump, buildTrunk, buildWall, stumpMaterials } from './woodModel';
 
 const SHOW_RADIUS = 250; // on dessine ce qui est à moins de 250 m
 const STONE_GEO = new THREE.IcosahedronGeometry(1, 1); // une pierre arrondie, partagée par toutes
@@ -49,6 +50,7 @@ function buildEdit(e: WorldEdit): THREE.Group {
   }
   if (e.type === 'trunk') return buildTrunk(e);
   if (e.type === 'log') return buildLog(e);
+  if (e.type === 'wall') return buildWall(e); // un mur de planches
   return buildCairn(e); // un cairn
 }
 
@@ -89,6 +91,12 @@ function buildCairn(e: WorldEdit): THREE.Group {
   return g;
 }
 
+// Altitude du pied d'un mur : le point le plus bas sous lui (bouts et milieu). Le mur est enfoncé de WALL_SINK : sur une pente il ne flotte pas.
+function wallBase(e: WorldEdit, heightAt: (x: number, z: number) => number): number {
+  const w = wallEnds(e);
+  return Math.min(heightAt(w.ax, w.az), heightAt(e.x, e.z), heightAt(w.bx, w.bz)) + WALL_SINK * 0.5;
+}
+
 export class EditObjects {
   private readonly shown = new Map<string, THREE.Group>(); // modifications actuellement dessinées
   private readonly baseY = new Map<string, number>(); // altitude du sol au pied de chacune (m)
@@ -105,10 +113,10 @@ export class EditObjects {
       let g = this.shown.get(e.id);
       if (!g) {
         g = buildEdit(e); // une plante, un cairn, une souche, un tronc ou un rondin
-        g.rotation.y = e.type === 'trunk' || e.type === 'log' ? -e.yaw : e.yaw; // tronc et rondin : leur axe +X pointe dans la direction notée (angle dans le plan x/z)
+        g.rotation.y = e.type === 'trunk' || e.type === 'log' || e.type === 'wall' ? -e.yaw : e.yaw; // tronc, rondin et mur : leur axe +X pointe dans la direction notée (angle dans le plan x/z)
         this.scene.add(g);
         this.shown.set(e.id, g);
-        this.baseY.set(e.id, heightAt(e.x, e.z)); // le sol sous le cairn
+        this.baseY.set(e.id, e.type === 'wall' ? wallBase(e, heightAt) : heightAt(e.x, e.z)); // le sol sous le cairn (un mur : le point le plus bas sous lui)
       }
       g.position.set(e.x - ox, this.baseY.get(e.id) ?? 0, e.z - oz); // repère du rendu
       if (e.type === 'stump') updateStump(g, e, nowMs); // la souche vieillit

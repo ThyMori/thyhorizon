@@ -69,6 +69,7 @@ function acorns(): THREE.Group {
   return g;
 }
 
+export type HeldKind = PlantSpecies | 'hatchet' | 'saw' | 'plank'; // tout ce qu'on peut tenir dans la main droite
 const BUILDERS: Record<PlantSpecies, () => THREE.Group> = { carrot: carrot, sunflower: sunflowerSeeds, hazel: hazelnuts, oak: acorns };
 
 // Fabrique l'objet tenu pour une espèce, déjà grossi. Le groupe renvoyé est à accrocher à `Hand.root`.
@@ -96,5 +97,33 @@ export function buildHatchet(): THREE.Group {
   wrapper.add(item);
   wrapper.rotation.x = -Math.PI / 2; // même passage de repère que les graines
   wrapper.position.set(0, 0.045, -0.0155);
+  return wrapper;
+}
+
+const BLADE = mat(0xb4bcc2); // lame de la scie
+const WOOD_LIGHT = mat(0xc9a56a); // bois clair d'une planche neuve
+
+// La scie : un manche court dans le poing et une lame plate qui part vers l'avant (on scie en poussant et tirant).
+export function buildSaw(): THREE.Group {
+  const wrapper = new THREE.Group();
+  const item = new THREE.Group();
+  part(item, new THREE.BoxGeometry(1, 1, 1), HANDLE, [0, 0, 0.0], [0.02, 0.03, 0.1]); // la poignée
+  part(item, new THREE.BoxGeometry(1, 1, 1), BLADE, [0, 0.0, 0.2], [0.004, 0.06, 0.28]); // la lame, plate, dans le plan vertical
+  for (let i = 0; i < 7; i++) part(item, new THREE.BoxGeometry(1, 1, 1), BLADE, [0, -0.034, 0.08 + i * 0.037], [0.006, 0.012, 0.02]); // les dents, en bas de la lame
+  wrapper.add(item);
+  wrapper.rotation.x = -Math.PI / 2;
+  wrapper.position.set(0, 0.045, -0.0155);
+  return wrapper;
+}
+
+// Une planche tenue à plat sur la paume : longue, fine, un peu plus grosse que nature pour rester lisible.
+export function buildPlank(): THREE.Group {
+  const wrapper = new THREE.Group();
+  const item = new THREE.Group();
+  part(item, new THREE.BoxGeometry(1, 1, 1), WOOD_LIGHT, [0, 0.01, 0.07], [0.09, 0.016, 0.3]); // la planche
+  part(item, new THREE.BoxGeometry(1, 1, 1), HANDLE, [0, 0.012, 0.14], [0.091, 0.017, 0.012]); // un veinage plus sombre en travers
+  wrapper.add(item);
+  wrapper.rotation.x = -Math.PI / 2;
+  wrapper.position.set(0, 0.058, -0.0155);
   return wrapper;
 }

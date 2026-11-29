@@ -7,8 +7,8 @@ import { twoBoneIK, V3 } from '../core/arm';
 import { wrapPi } from '../core/compass';
 import { clamp, lerp } from '../core/math';
 import { HOLD_COMPASS, HOLD_SEED, RELAXED, blendPose } from '../core/handPose';
-import { PLANT_SPECIES, type PlantSpecies } from '../core/plants';
-import { buildHatchet, buildHeld } from './heldItem';
+import { PLANT_SPECIES } from '../core/plants';
+import { HeldKind, buildHatchet, buildHeld, buildPlank, buildSaw } from './heldItem';
 import { CompassModel } from './compassModel';
 import { Hand } from './hand';
 
@@ -35,7 +35,7 @@ export interface AvatarFrame {
   raise: number; // 0 = boussole tenue bas, 1 = levée devant les yeux pour la lire
   blend: number; // 0 = première personne, 1 = troisième
   showHands: boolean; // réglage : montrer les bras en première personne
-  held: PlantSpecies | 'hatchet' | null; // ce qu'on tient dans la main droite (la graine à planter ou la hache), ou rien
+  held: HeldKind | null; // ce qu'on tient dans la main droite (graine, hache, scie ou planche), ou rien
   chopping: boolean; // un coup de hache est en cours : le bras balance
 }
 
@@ -97,7 +97,7 @@ export class Avatar {
   private bodyYaw = 0;
   private raise = 0;
   private holdBlend = 0; // 0 = main droite détendue, 1 = elle porte la graine (se fait en douceur)
-  private readonly held = new Map<PlantSpecies | 'hatchet', THREE.Group>(); // un objet tenu par espèce (et la hache), un seul visible
+  private readonly held = new Map<HeldKind, THREE.Group>(); // un objet tenu par espèce (et la hache), un seul visible
   private swing = 0; // phase du balancement de la hache
   private phase = 0; // phase de la marche
   private shadows = false;
@@ -123,6 +123,12 @@ export class Avatar {
     hatchet.visible = false;
     this.right.hand.root.add(hatchet);
     this.held.set('hatchet', hatchet);
+    for (const [kind, build] of [['saw', buildSaw], ['plank', buildPlank]] as const) {
+      const item = build(); // la scie et la planche
+      item.visible = false;
+      this.right.hand.root.add(item);
+      this.held.set(kind, item);
+    }
     this.buildBody();
     this.group.traverse((o) => (o.frustumCulled = false)); // les pièces bougent à chaque image : pas de découpage par la caméra
     parent.add(this.group);

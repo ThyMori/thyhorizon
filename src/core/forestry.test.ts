@@ -1,7 +1,7 @@
 // Tests de la sylviculture : durées, nombre de rondins, devenir d'une souche (dates), visée.
 import { describe, expect, it } from 'vitest';
 import { DAY_MS } from './plants';
-import { LOG_LENGTH, ROT_MIN_DAYS, SPROUT_MIN_DAYS, chopSeconds, cutSeconds, distToSegment, hashId, inFront, logPositions, logsFromTree, stepChop, stumpState } from './forestry';
+import { PLANKS_PER_LOG, SAW_SECONDS, LOG_LENGTH, ROT_MIN_DAYS, SPROUT_MIN_DAYS, chopSeconds, cutSeconds, distToSegment, hashId, inFront, logPositions, logsFromTree, stepChop, stumpState } from './forestry';
 
 describe('travail du bois', () => {
   it('un gros arbre demande plus de temps et donne plus de rondins', () => {
@@ -69,5 +69,13 @@ describe('souches', () => {
     const mid = stumpState(rotting, 0, 200 * DAY_MS).rot; // avant le délai minimal : commencée, pas finie
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(1);
+  });
+});
+
+describe('scie (1.50)', () => {
+  it('un rondin donne six planches en quelques secondes', () => {
+    expect(PLANKS_PER_LOG).toBe(6);
+    expect(SAW_SECONDS).toBeGreaterThan(1);
+    expect(SAW_SECONDS).toBeLessThan(10);
   });
 });

@@ -18,6 +18,8 @@ export const cutSeconds = (size: number): number => 2 + 2 * Math.min(Math.max(si
 // Combien de rondins donne un arbre : les vieux et les gros en donnent plus (1 à 5).
 export const logsFromTree = (size: number): number => Math.min(5, Math.max(1, Math.round(size * 2)));
 
+export const SAW_SECONDS = 4; // durée pour scier un rondin en planches (1.50)
+export const PLANKS_PER_LOG = 6; // planches tirées d'un rondin (comme dans Wurm)
 export const LOG_LENGTH = 1.7; // longueur d'un rondin (m)
 export const logRadius = (size: number): number => 0.12 + 0.05 * Math.min(Math.max(size, 0.3), 3); // rayon d'un rondin selon l'arbre d'où il vient
 // Longueur du tronc couché (m) : tient ses rondins bout à bout.

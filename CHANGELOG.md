@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.50.0 — 2026-11-29
+
+Scie et planches, murs de bois de 2 m sur grille (étape 3b)
+
 ## 1.49.1 — 2026-11-29
 
 Outil d'essai __thy.trees (repérer un arbre pour tester l'abattage)

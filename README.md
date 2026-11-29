@@ -483,6 +483,18 @@ Inspiré de Wurm : le bois se gagne par des gestes répétés, les gros arbres d
 - Sauvegarde : l'inventaire est dans la sauvegarde (`SaveData.inventory`, nettoyé par `sanitizeInventory`) ; souches, troncs et rondins sont des constructions (`stump`/`trunk`/`log`, avec `size` et `kind`), donc exportés et importés comme le reste.
 - Pas encore (3b) : planches (scie), mur de 2 m (clic pose, Maj+clic retire). Limites : l'avancement d'un coup de hache en cours n'est pas gardé si on recharge la page ; pas de son de hache ; le rejet d'une souche est toujours un jeune chêne ; les arbres lointains (niveau de détail 2) ne sont pas retirés.
 
+## 1.50 — Planches (scie) et murs de 2 m (étape 3b de la feuille de route)
+
+Suite de l'abattage (1.49), toujours dans l'esprit de Wurm : on scie, on compte les planches, on bâtit case par case.
+- **N** change l'outil en main : hache → scie → planche (mode bâtir) → graine. Un message dit ce que chacun fait.
+- **Scie** : porte un rondin (E), scie en main, **F tenue** pendant 4 s → **6 planches** (une planche pèse 4 kg : six planches pèsent comme un rondin, scier ne change pas la charge). Départ : une hache (2 kg) et une scie (3 kg) ; limite de charge toujours 60 kg.
+- **Mode bâtir** (planche en main) : un aperçu translucide montre le mur (vert = possible, rouge = refusé). **Clic** = pose un mur de 2 m (4 planches) ; **Maj+clic** = retire le mur visé et rend ses 4 planches (si tu as la place de les porter).
+- **Grille de 2 m** : un mur occupe un côté d'une case (`core/walls.ts`, `nearestEdge`). Les murs se raccordent donc toujours bout à bout, sans trou ni chevauchement ; c'est la base de la maison en chantier (étape 4). Le côté choisi est le plus proche du point visé, 1,8 m devant toi.
+- Refus : déjà un mur ici, trop près de toi (0,55 m), arbre ou rocher dans le passage, eau ou mer.
+- On ne traverse pas un mur (collision, comme les rochers ; on glisse le long). Hauteur 2,4 m, épaisseur 14 cm, pied enfoncé de 20 cm pour suivre la pente.
+- Les murs sont des constructions (`wall`) : enregistrés, exportés et importés comme le reste. Console : `donner planche 8`.
+- Pas encore : portes et fenêtres, toit et sol (étape 4), planches posées au sol, mur à angle libre, chantier qui avance avec le temps. Limites : l'avancement du sciage en cours n'est pas gardé si on recharge ; pas de son de scie.
+
 ## Feuille de route
 **Planète cousine de la Terre** (monde inventé, relief et climats guidés par la vraie Terre, départ à Lannion) :
 1. ✅ Coordonnées lat/long + vrai soleil et saisons (1.2.0)
@@ -573,7 +585,7 @@ La route se calcule au retour, à partir de la météo de la période écoulée.
 |---|---|---|
 | 1 ✅ | Horloge unique et sauvegarde des modifications | Une marque posée dans le monde est retrouvée après fermeture, export et import compris |
 | 2 ✅ | Planter et cultiver | La taille correspond au temps écoulé, vérifié avec l'avance rapide de test |
-| 3 (3a ✅ 1.49) | Couper, obtenir du bois, poser un mur | Le mur et le stock de bois sont retrouvés le lendemain |
+| 3 ✅ (1.49, 1.50) | Couper, obtenir du bois, poser un mur | Le mur et le stock de bois sont retrouvés le lendemain |
 | 4 | Bâtir une maison en chantier | Le chantier avance en mon absence ; la maison devient un refuge |
 | 5 | Survie et réglage de difficulté | Manger, dormir, avoir froid, mourir et revenir au refuge ; aucun effet sur le personnage pendant l'absence |
 | 6 | Journal de bord au retour | Il dit ce qui a changé depuis la dernière visite |

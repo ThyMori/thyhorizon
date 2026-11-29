@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { LOG_LENGTH, TreeKindName, logRadius, trunkLength } from '../core/forestry';
 import { TRUNK_BASE } from '../core/trees';
 import type { WorldEdit } from '../core/worldEdits';
+import { WALL_HEIGHT, WALL_LENGTH, WALL_THICK } from '../core/walls';
 
 const mat = (color: number): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color, flatShading: true });
 
@@ -77,5 +78,32 @@ export function buildLog(e: WorldEdit): THREE.Group {
   m.rotation.z = Math.PI / 2; // couché
   m.position.y = r;
   g.add(m);
+  return g;
+}
+
+// Le mur de bois (1.50) : des planches debout côte à côte, deux traverses au dos. Le mur court le long de +X du groupe (comme un tronc) ;
+// editObjects tourne le groupe selon `yaw` et enfonce un peu le pied dans le sol (WALL_SINK) pour que le mur suive le relief sans trou.
+export const WALL_SINK = 0.2; // enfoncement dans le sol (m) : le bas du mur disparaît sous l'herbe, même sur une pente
+const BOARD_MATS = [0xc9a56a, 0xbb9760, 0xd2b078, 0xc2a064].map((c) => mat(c)); // quatre teintes de planches neuves
+const BEAM_MAT = mat(0x8a6a40); // traverses
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const WALL_BOARDS = 8; // planches debout par mur
+
+export function buildWall(e: Pick<WorldEdit, 'id'>): THREE.Group {
+  const g = new THREE.Group();
+  const h = WALL_HEIGHT + WALL_SINK; // de l'enfoncement jusqu'au sommet
+  const w = WALL_LENGTH / WALL_BOARDS;
+  for (let i = 0; i < WALL_BOARDS; i++) {
+    const m = new THREE.Mesh(BOX, BOARD_MATS[(i + e.id.length) % BOARD_MATS.length]);
+    m.scale.set(w * 0.96, h, WALL_THICK); // un mince jour entre deux planches : on voit qu'elles sont posées l'une à côté de l'autre
+    m.position.set(-WALL_LENGTH / 2 + w * (i + 0.5), h / 2 - WALL_SINK, 0);
+    g.add(m);
+  }
+  for (const y of [0.45, WALL_HEIGHT - 0.4]) {
+    const b = new THREE.Mesh(BOX, BEAM_MAT);
+    b.scale.set(WALL_LENGTH, 0.1, WALL_THICK + 0.04); // une traverse un peu plus épaisse que les planches
+    b.position.set(0, y, 0);
+    g.add(b);
+  }
   return g;
 }

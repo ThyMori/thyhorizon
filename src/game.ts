@@ -6,7 +6,9 @@ import { WEATHER_PRESETS, helpLines, parseConsole } from './core/console';
 import { FelledIndex } from './core/felled';
 import { ITEMS, Inventory, addItem, loadText, startInventory } from './core/inventory';
 import { Woodwork } from './player/woodwork';
+import { WALL_PLANKS } from './core/walls';
 import { WoodHud } from './ui/woodHud';
+import { WallGhost } from './render/wallGhost';
 import { formatCoords, formatCount, formatHours } from './core/format';
 import { GameConsole } from './ui/gameConsole';
 import { hashSeed } from './core/noise';
@@ -107,7 +109,8 @@ export class Game {
   private villageClock = 0; // temps depuis le dernier rafraîchissement des villages (s)
   private savedWorldVersion = WORLD_VERSION; // version du monde lue dans la sauvegarde
   private plantIndex = 0; // l'espèce choisie pour planter (position dans PLANT_SPECIES)
-  private handHatchet = false; // la hache est dans la main (sinon : la graine choisie)
+  private handItem: 'seed' | 'hatchet' | 'saw' | 'plank' = 'seed'; // ce qu'on tient : la graine choisie, la hache, la scie, ou une planche (mode bâtir)
+  private wallGhost!: WallGhost; // l'aperçu du mur en mode bâtir
   private inventory: Inventory = startInventory(); // ce qu'on porte (relu de la sauvegarde)
   private readonly felled = new FelledIndex(); // les arbres abattus par le joueur
   private woodwork!: Woodwork; // abattre, débiter, ramasser
@@ -410,9 +413,13 @@ export class Game {
     }
     this.boat.update(dt, now / 1000, this.origin); // le bateau avance et pose la caméra sur le pont (s'il y a lieu)
     this.controls.update(dt, this.gs.camera, this.origin.x, this.origin.z);
-    const work = this.woodwork.update(dt, this.controls.locked && !this.boat.aboard && this.controls.down('KeyF')); // F tenue : la hache travaille
+    const useHeld = this.controls.locked && !this.boat.aboard && this.controls.down('KeyF'); // F tenue : l'outil en main travaille
+    const work = this.handItem === 'saw' ? this.woodwork.saw(dt, useHeld) : this.woodwork.update(dt, useHeld); // la scie scie un rondin porté, la hache coupe
     this.chopping = work !== null;
     this.woodHud.setWork(work);
+    const building = this.handItem === 'plank' && !this.boat.aboard && !this.controls.fly; // mode bâtir : on montre où irait le mur
+    const preview = building ? this.woodwork.previewWall() : null;
+    this.wallGhost.update(preview ? preview.spot : null, preview ? preview.reason === null && this.inventory.plank >= WALL_PLANKS : false, this.origin.x, this.origin.z, (x, z) => this.terrain.heightAt(x, z));
     this.updateAvatar(dt, now / 1000); // bras, mains, boussole (et caméra extérieure)
     this.terrain.warmWater(this.controls.x, this.controls.z, 3500); // prépare les calculs des rivières et lacs autour du joueur (un bloc par image au plus : pas d'à-coup en arrivant)
     this.villageClock += dt;
@@ -582,11 +589,31 @@ export class Game {
       setInventory: (inv) => this.setInventory(inv),
       refusal: () => (this.boat.aboard || this.controls.fly ? 'Le bois se travaille à pied, sur la terre ferme.' : !this.editsDb ? 'Un instant, le monde se charge…' : this.editsReadOnly ? 'Ce monde vient d\'une version plus récente du jeu : impossible de le modifier.' : null),
       say: (message) => toast(message, 'info'),
+      isFirm: (x, z) => this.terrain.waterDepthAt(x, z) < 0.4 && this.terrain.heightAt(x, z) > 0.3, // ni lac, ni rivière profonde, ni mer
     });
+    this.wallGhost = new WallGhost(this.gs.scene);
+    this.controls.wallsNear = (x, z) => this.woodwork.wallsNear(x, z); // les murs bâtis arrêtent le joueur
     this.controls.onUseKey = () => {
       if (this.boat.aboard) return; // à bord, F sert à la barre
-      this.handHatchet = true; // la hache passe dans la main
+      if (this.handItem === 'saw') return this.woodwork.beginSaw(); // la scie reste en main
+      this.handItem = 'hatchet'; // sinon la hache passe dans la main
       this.woodwork.begin();
+    };
+    this.controls.onToolKey = () => {
+      if (this.boat.aboard) return; // à bord, pas d'outil
+      const order = ['hatchet', 'saw', 'plank', 'seed'] as const; // N : outil suivant
+      this.handItem = order[(order.indexOf(this.handItem) + 1) % order.length]!;
+      const say: Record<typeof this.handItem, string> = {
+        hatchet: 'Hache en main : maintiens F devant un arbre ou un tronc.',
+        saw: 'Scie en main : porte un rondin (E), maintiens F pour le scier en 6 planches.',
+        plank: `Mode bâtir : clic = un mur de 2 m (${WALL_PLANKS} planches), Maj+clic = le retirer. Tu portes ${this.inventory.plank} planche${this.inventory.plank > 1 ? 's' : ''}.`,
+        seed: 'Graine en main : P pour planter.',
+      };
+      toast(say[this.handItem], 'info');
+    };
+    this.controls.onClick = (shift) => {
+      if (this.boat.aboard || this.handItem !== 'plank') return; // un clic ne sert qu'en mode bâtir
+      this.woodwork.clickWall(shift);
     };
     this.controls.onPickKey = (drop) => {
       if (this.boat.aboard) return; // à bord, E sert à la barre
@@ -658,7 +685,7 @@ export class Game {
   // P : plante l'espèce choisie 1,6 m devant soi ; Maj+P : arrache la plante la plus proche (à 3 m).
   private plantAction(remove: boolean): void {
     if (!this.plantCheck()) return;
-    if (!remove) this.handHatchet = false; // planter = reprendre la graine en main
+    if (!remove) this.handItem = 'seed'; // planter = reprendre la graine en main
     const { x, z, yaw } = this.controls;
     if (remove) {
       const e = this.edits.nearest(x, z, PLANT_INSPECT, 'plant');
@@ -687,7 +714,7 @@ export class Game {
   // Touches 1 à 4 ou molette : change l'espèce à planter.
   private chooseSpecies(choice: number | 'next' | 'previous'): void {
     const n = PLANT_SPECIES.length;
-    this.handHatchet = false; // choisir une graine la met en main
+    this.handItem = 'seed'; // choisir une graine la met en main
     this.plantIndex = typeof choice === 'number' ? Math.min(n - 1, Math.max(0, choice)) : (this.plantIndex + (choice === 'next' ? 1 : n - 1)) % n;
     const def = PLANTS[PLANT_SPECIES[this.plantIndex]!];
     toast(`À planter : ${def.name} (adulte en ${formatSpan(def.growMs)}). P pour planter.`);
@@ -861,7 +888,7 @@ export class Game {
       raise: c.locked && c.down('KeyG') ? 1 : 0,
       blend: this.viewBlend,
       showHands: this.settings.showHands,
-      held: this.boat.aboard || c.fly ? null : this.handHatchet ? 'hatchet' : PLANT_SPECIES[this.plantIndex] ?? null, // la hache ou la graine choisie, tenue à pied
+      held: this.boat.aboard || c.fly ? null : this.handItem === 'seed' ? PLANT_SPECIES[this.plantIndex] ?? null : this.handItem, // la graine choisie, la hache, la scie ou la planche, tenue à pied
       chopping: this.chopping,
     });
     if (this.viewBlend > 0) {
@@ -1228,6 +1255,21 @@ export class Game {
         return last;
       },
       trees: (x, z) => this.controls.trees.nearby(x, z).filter((t) => !t.form).map((t) => ({ x: t.x, z: t.z, size: t.size, kind: t.kind })), // essais : arbres vivants autour d'un point
+      saw: (seconds) => {
+        let last: unknown = null;
+        for (let t = 0; t < seconds; t += 0.1) last = this.woodwork.saw(0.1, true); // essais : scie pendant `seconds` secondes
+        return last;
+      },
+      hand: (item) => {
+        if (['seed', 'hatchet', 'saw', 'plank'].includes(item)) this.handItem = item as typeof this.handItem; // essais : choisit l'objet en main
+        return this.handItem;
+      },
+      give: (item, n) => {
+        const next = addItem(this.inventory, item as 'log' | 'plank', n); // essais : donne des objets (dans la limite de charge)
+        if (next) this.setInventory(next);
+        return !!next;
+      },
+      build: (remove) => this.woodwork.clickWall(remove), // essais : clic / Maj+clic de la planche
       pick: (drop) => (drop ? this.woodwork.drop() : this.woodwork.pickUp()), // essais : E / Maj+E
       inventory: () => ({ ...this.inventory, load: loadText(this.inventory) }),
       wood: () => this.edits.all().filter((e) => ['stump', 'trunk', 'log'].includes(e.type)).map((e) => ({ id: e.id, type: e.type, x: Math.round(e.x * 10) / 10, z: Math.round(e.z * 10) / 10, size: e.size, kind: e.kind })),

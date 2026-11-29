@@ -85,3 +85,18 @@ describe('bois (1.49)', () => {
     expect(e.kind).toBe('acacia');
   });
 });
+
+describe('mur (1.50)', () => {
+  it('un mur garde sa direction et n\'a ni taille ni essence', () => {
+    const e = sanitizeEdit({ ...good, type: 'wall', yaw: Math.PI / 2, size: 2, kind: 'conifer' })!;
+    expect(e.type).toBe('wall');
+    expect(e.yaw).toBeCloseTo(Math.PI / 2, 9);
+    expect(e.size).toBeUndefined();
+    expect(e.kind).toBeUndefined();
+  });
+  it('add() enregistre un mur', () => {
+    const s = new EditStore();
+    expect(s.add('wall', 1, 0, 0, 5)!.type).toBe('wall');
+    expect(s.nearest(1, 0, 0.5, 'wall')).not.toBeNull();
+  });
+});

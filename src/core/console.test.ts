@@ -138,3 +138,16 @@ describe('aide et complétion', () => {
     }
   });
 });
+
+describe('donner (1.49, 1.50)', () => {
+  it('lit l\'objet et la quantité', () => {
+    expect(parseConsole('donner rondin 2')).toEqual({ ok: true, command: { kind: 'give', item: 'log', count: 2 } });
+    expect(parseConsole('donner planche')).toEqual({ ok: true, command: { kind: 'give', item: 'plank', count: 1 } });
+    expect(parseConsole('/Donner Hache')).toEqual({ ok: true, command: { kind: 'give', item: 'hatchet', count: 1 } });
+  });
+  it('refuse un objet inconnu ou une quantité absurde', () => {
+    for (const line of ['donner banane', 'donner rondin 0', 'donner rondin 99', 'donner rondin 1.5', 'donner rondin x', 'donner']) {
+      expect(parseConsole(line).ok).toBe(false);
+    }
+  });
+});

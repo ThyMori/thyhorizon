@@ -455,6 +455,15 @@ Sans objet : jeu local, sans compte ni serveur.
 - Vérifié : tests (`plants.test.ts`, `worldEdits.test.ts`) ; en navigateur de test avec l'avance rapide, le texte et la taille suivent le temps (2 jours : carotte 50 %, 30 jours : tournesol et carotte adultes, 400 jours : chêne de 8 m) ; doublon refusé ; un arbre à la place refuse le noisetier avec un message ; aucune erreur dans la console.
 - Pas encore : récolte et inventaire (étape 3), saisons sur ces plantes, collision sur les plantes, geste tactile. Pas vérifié : sur téléphone, ni la fluidité avec des milliers de plantes.
 
+## 1.47 — La console (touche / ou ²)
+
+- **Une console dans le jeu**, sans `?debug` : <kbd>/</kbd> ou <kbd>²</kbd> l'ouvre (ligne de saisie en haut de l'écran, le monde reste visible), <kbd>Entrée</kbd> exécute, <kbd>↑</kbd>/<kbd>↓</kbd> rappellent les commandes précédentes, <kbd>Tab</kbd> complète le nom, <kbd>Échap</kbd> (ou ² sur une ligne vide) ferme et reprend la partie. Au clavier seulement (pas sur téléphone).
+- **Commandes** (accents et majuscules sans importance) : `aide`, `avance 30j` (s, min, h, j, sem, mois, an ; négatif = recule ; cumulable : `avance 1j 12h`), `heure 14:30`, `jour 200`, `reel` (heure réelle), `horloge`, `tp sahara` ou `tp 48.7 -3.4`, `vol`, `plante chene`, `plantes`, `meteo pluie` (clair, nuageux, pluie, averse, brouillard, auto), `temperature -5` (ou auto), `neige 0,5`, `position`.
+- **Attention au temps décalé** : `avance`, `heure` et `jour` décalent l'horloge du monde, ce décalage disparaît au rechargement. Une plante posée pendant un décalage garde sa date décalée (elle aurait l'air « pas encore plantée » après rechargement). `reel` revient à l'heure réelle ; l'horloge dit « décalé de … » quand c'est le cas.
+- Le code : `core/console.ts` (pur, testé : lit une ligne et rend une commande typée ou une phrase d'erreur), `ui/gameConsole.ts` (la ligne et le journal), `Game.runConsole` (exécute). `?debug` reste pour les essais automatiques.
+- Pas encore : `donner` (objets), il n'y a pas d'inventaire avant l'étape 3 ; il s'ajoutera à `COMMAND_DOCS` à ce moment-là.
+- Vérifié : 19 tests de lecture des commandes ; en navigateur sans `?debug`, ouverture par ² et /, chaque commande répond (avance de 30 jours, heure, téléportation au Sahara, chêne planté, météo, neige, position), Tab, Échap ; fenêtre à 360 px sans débordement ; aucune erreur. Pas vérifié : avec un vrai clavier AZERTY (j'ai simulé les touches), ni sur téléphone.
+
 ## Feuille de route
 **Planète cousine de la Terre** (monde inventé, relief et climats guidés par la vraie Terre, départ à Lannion) :
 1. ✅ Coordonnées lat/long + vrai soleil et saisons (1.2.0)

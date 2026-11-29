@@ -2,7 +2,9 @@
 // C'est le seul endroit qui connaît tous les morceaux ; chaque morceau reste simple de son côté.
 
 import { SaveData, readSavedSeed, sanitizeSave } from './core/save';
-import { formatCount } from './core/format';
+import { WEATHER_PRESETS, helpLines, parseConsole } from './core/console';
+import { formatCoords, formatCount, formatHours } from './core/format';
+import { GameConsole } from './ui/gameConsole';
 import { hashSeed } from './core/noise';
 import { Settings, sanitizeSettings } from './core/settings';
 import { worldClock } from './core/worldClock';
@@ -45,7 +47,7 @@ import { BoatHud } from './ui/boatHud';
 import { TouchUi } from './player/touchUi';
 import { PlacesPanel } from './ui/placesPanel';
 import { WorldMap } from './ui/worldMap';
-import { latLonToWorld, worldToLatLon } from './core/geo';
+import { formatDay, latLonToWorld, worldToLatLon } from './core/geo';
 import { snapToLand } from './core/worldmap';
 import type { Relief } from './core/relief';
 import { Place, placePosition } from './core/places';
@@ -70,7 +72,7 @@ import { airTemperature, snowFraction, stepSnowCover, temperatureText } from './
 import { waterAround, waterMix } from './core/waterSound';
 import { LifeInput, lifeMix } from './core/wildlife';
 import { SettingsPanel } from './ui/settingsPanel';
-import { toast } from './ui/toast';
+import { lastToast, toast } from './ui/toast';
 import { ChunkManager } from './world/chunkManager';
 
 const LOADING_TIMEOUT_S = 15; // au-delà, on arrête d'attendre le terrain et on prévient
@@ -147,6 +149,7 @@ export class Game {
   private readonly installDialog = byId<HTMLDialogElement>('dialog-install');
   private readonly settingsPanel: SettingsPanel;
   private touchUi!: TouchUi; // commandes tactiles (créées avec les contrôles)
+  private cheat!: GameConsole; // la console (touche / ou ²)
   private touchMode = false; // joue-t-on au doigt ?
   private fullscreenPending: Promise<void> | null = null; // demande de plein écran en cours
   private wantsLock = false; // a-t-on demandé la capture de la souris (et attend-on la réponse) ?
@@ -207,6 +210,7 @@ export class Game {
     this.touchUi = new TouchUi(this.controls, () => this.pauseTouch(), () => this.toggleConstellations());
     this.touchUi.setConstellations(this.settings.constellations); // état initial du bouton ✦
     this.setTouchMode(window.matchMedia?.('(pointer: coarse)').matches ?? false); // écran tactile principal : commandes au doigt dès le départ
+    this.cheat = new GameConsole({ run: (line) => this.runConsole(line), onOpen: () => this.onConsoleOpen(), onClose: () => this.onConsoleClose() });
     this.wireEvents();
     this.showPause(); // on démarre sur l'écran d'accueil
     if (new URLSearchParams(location.search).has('debug')) this.exposeDebug(); // outils de développement
@@ -650,6 +654,92 @@ export class Game {
     toast(`À planter : ${def.name} (adulte en ${formatSpan(def.growMs)}). P pour planter.`);
   }
 
+  // ---------- Console (1.47) ----------
+
+  // La console s'ouvre : on libère la souris et on cache le menu pour voir le monde pendant qu'on tape.
+  private onConsoleOpen(): void {
+    if (this.controls.locked && !this.touchMode) document.exitPointerLock(); // la souris sert à taper
+    this.hidePause();
+  }
+
+  // La console se ferme : on reprend la partie là où elle était (à la souris) ou on remet le menu (au doigt, ou si on n'avait pas commencé).
+  private onConsoleClose(): void {
+    if (this.started && !this.touchMode && !anyDialogOpen()) this.resume();
+    else if (!anyDialogOpen()) this.showPause();
+  }
+
+  // La ligne d'heure du monde, pour les réponses de la console.
+  private clockLine(): string {
+    const t = worldClock.solar(this.playerLon()); // heure solaire et jour au lieu où l'on est
+    const shifted = worldClock.testOffsetMs !== 0 ? ` (décalé de ${formatSpan(Math.abs(worldClock.testOffsetMs))} ${worldClock.testOffsetMs > 0 ? 'en avant' : 'en arrière'})` : ' (heure réelle)';
+    return `${formatDay(t.day)}, ${formatHours(t.hours)}${shifted}`;
+  }
+
+  // Exécute une ligne tapée dans la console et rend les phrases à afficher.
+  private runConsole(line: string): string[] {
+    const r = parseConsole(line);
+    if (!r.ok) return [r.error];
+    const c = r.command;
+    switch (c.kind) {
+      case 'help':
+        return helpLines();
+      case 'advance': {
+        worldClock.advance(c.ms);
+        const note = worldClock.testOffsetMs !== 0 ? ['Ce décalage disparaît au rechargement : ce que tu poses pendant ce temps garde sa date décalée. « reel » revient à l\'heure réelle.'] : [];
+        return [`Le monde ${c.ms >= 0 ? 'avance' : 'recule'} de ${formatSpan(Math.abs(c.ms))} : ${this.clockLine()}.`, ...note];
+      }
+      case 'hours':
+        worldClock.setSolarHours(c.hours, this.playerLon());
+        return [`Heure calée : ${this.clockLine()}.`];
+      case 'day':
+        worldClock.setDayOfYear(c.day, this.playerLon());
+        return [`Jour calé : ${this.clockLine()}.`];
+      case 'realtime':
+        worldClock.reset();
+        return [`Retour à l'heure réelle : ${this.clockLine()}.`];
+      case 'clock':
+        return [this.clockLine()];
+      case 'tpPlace':
+        this.travelTo(c.place);
+        return [`Direction ${c.place.name}.`];
+      case 'tpLatLon':
+        this.travelToLatLon(c.lat, c.lon);
+        return [`Direction ${formatCoords(c.lat, c.lon)}.`];
+      case 'fly':
+        this.controls.setFly(!this.controls.fly);
+        return [this.controls.fly ? 'Vol libre activé.' : 'Vol libre coupé.'];
+      case 'plant':
+        this.plantIndex = PLANT_SPECIES.indexOf(c.species); // on choisit l'espèce puis on plante, comme avec P
+        this.plantAction(false);
+        return [lastToast()]; // la réponse du jeu (planté, ou pourquoi c'est refusé)
+      case 'plants': {
+        const n = this.edits.all().filter((e) => e.type === 'plant').length;
+        return [n === 0 ? 'Aucune plante posée.' : `${n} plante${n > 1 ? 's' : ''} posée${n > 1 ? 's' : ''}.`];
+      }
+      case 'weather': {
+        const preset = WEATHER_PRESETS[c.preset];
+        this.weatherForced = preset; // null = le jeu reprend sa météo
+        this.weatherTimer = 0;
+        if (preset) this.weather = { ...this.weather, ...preset };
+        return [preset ? `Temps imposé : ${weatherText(this.weather, this.snowFall)}.` : 'Météo rendue au jeu.'];
+      }
+      case 'temperature':
+        this.tempForced = c.value; // null = calculée
+        if (c.value !== null) {
+          this.temperature = c.value;
+          this.tempInit = true;
+        }
+        return [c.value === null ? 'Température rendue au jeu.' : `Température imposée : ${temperatureText(c.value)}.`];
+      case 'snow':
+        this.snowCover = c.cover;
+        return [`Neige au sol : ${Math.round(c.cover * 100)} %.`];
+      default: {
+        const { lat, lon } = worldToLatLon(this.controls.x, this.controls.z);
+        return [`${formatCoords(lat, lon)} — monde x ${Math.round(this.controls.x)} m, z ${Math.round(this.controls.z)} m, altitude ${this.controls.y.toFixed(1)} m.`];
+      }
+    }
+  }
+
   // Longitude actuelle du joueur (sert à la Lune : l'heure UT en dépend).
   private playerLon(): number {
     return worldToLatLon(this.controls.x, this.controls.z).lon;
@@ -827,7 +917,7 @@ export class Game {
     this.pause.hidden = false;
     this.hud.setHint(false);
     this.hud.setPlaying(false);
-    byId('btn-resume').focus(); // le bouton principal est prêt au clavier
+    if (!this.cheat?.isOpen) byId('btn-resume').focus(); // le bouton principal est prêt au clavier (pas si on tape dans la console)
   }
 
   private hidePause(): void {
@@ -845,7 +935,7 @@ export class Game {
     }
     this.lastUnlock = performance.now();
     this.saveNow(); // on enregistre à chaque pause
-    if (!anyDialogOpen()) this.showPause(); // la souris est libérée (Échap) : menu pause
+    if (!anyDialogOpen() && !this.cheat.isOpen) this.showPause(); // la souris est libérée (Échap) : menu pause (sauf si la console est ouverte)
   }
 
   private openSettings(): void {

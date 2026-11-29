@@ -134,6 +134,68 @@ body.is-playing #crosshair {
   cursor: pointer;
 }
 
+/* ---------- Console (1.47) ---------- */
+
+#console {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(94vw, 680px);
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+  z-index: 70; /* au-dessus de tout, même des messages */
+}
+
+#console[hidden] {
+  display: none;
+}
+
+#console-log {
+  max-height: 40vh;
+  overflow-y: auto;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+#console-log p {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+#console-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#console-form label {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+#console-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16 px minimum : pas de zoom sur téléphone */
+}
+
+#console-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* ---------- Messages ---------- */
 
 #toast {

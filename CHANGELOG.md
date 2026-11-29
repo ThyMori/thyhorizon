@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.47.0 — 2026-11-29
+
+Console du jeu (touche / ou ²) : avance du temps, téléportation, plantes, météo, neige
+
 ## 1.46.0 — 2026-11-27
 
 Planter et cultiver : 4 plantes qui poussent en temps réel (P, 1-4, O, Maj+P)

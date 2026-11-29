@@ -134,6 +134,74 @@ body.is-playing #crosshair {
   cursor: pointer;
 }
 
+/* ---------- Travail du bois (1.49) ---------- */
+
+#action-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(26% + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(70vw, 320px);
+  text-align: center;
+  color: var(--text);
+  font-size: 0.9rem;
+  pointer-events: none;
+  z-index: 40;
+}
+
+#action-bar[hidden] {
+  display: none;
+}
+
+#action-track {
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+#action-fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+}
+
+#inventory {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+  min-width: 220px;
+  max-width: 86vw;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  z-index: 45;
+}
+
+#inventory[hidden] {
+  display: none;
+}
+
+#inventory h2 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+#inventory ul {
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+#inventory-load {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 /* ---------- Console (1.47) ---------- */
 
 #console {

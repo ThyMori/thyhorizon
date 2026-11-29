@@ -15,6 +15,7 @@ interface Entry {
   water: THREE.Mesh | null; // surface de l'eau douce de la tuile (null s'il n'y en a pas)
   lod: number; // niveau de détail du mesh affiché
   requested: number | null; // niveau de détail en cours de calcul (null = rien en cours)
+  stale: boolean; // le contenu a changé (arbre abattu) pendant un calcul : la tuile reçue est déjà périmée
 }
 
 // Une tuile souhaitée autour du joueur.
@@ -61,6 +62,18 @@ export class ChunkManager {
       this.workers.push(worker);
     }
     this.maxInflight = count * 2; // chaque ouvrier a une file de 2 tuiles
+  }
+
+  // Des arbres viennent d'être abattus (ou relus au chargement) : les ouvriers les écartent du placement et les tuiles concernées sont refaites.
+  // `points` = x, z, x, z… (positions exactes des arbres) ; `chunks` = les tuiles touchées.
+  setFelled(points: number[], chunks: Array<{ cx: number; cz: number }>): void {
+    for (const w of this.workers) w.postMessage({ type: 'felled', points } satisfies WorkerRequest); // tous les ouvriers, avant toute nouvelle tuile
+    for (const c of chunks) {
+      const e = this.entries.get(chunkKey(c.cx, c.cz));
+      if (!e) continue; // pas encore connue : elle sera calculée avec les bonnes données
+      e.stale = true; // un calcul en cours serait périmé
+      e.lod = -1; // l'ancien maillage reste affiché jusqu'à l'arrivée du nouveau
+    }
   }
 
   // Change l'origine flottante et replace d'un coup toutes les tuiles déjà affichées (leurs positions sont relatives à l'origine).
@@ -148,13 +161,14 @@ export class ChunkManager {
       if (this.inflight >= this.maxInflight) return; // les ouvriers sont occupés
       let e = this.entries.get(w.key);
       if (!e) {
-        e = { cx: w.cx, cz: w.cz, mesh: null, water: null, lod: -1, requested: null }; // première fois qu'on voit cette tuile
+        e = { cx: w.cx, cz: w.cz, mesh: null, water: null, lod: -1, requested: null, stale: false }; // première fois qu'on voit cette tuile
         this.entries.set(w.key, e);
       }
       if (e.mesh && e.lod === w.lod) continue; // déjà au bon détail
       if (e.requested === w.lod) continue; // déjà en cours de calcul
       if (this.failed.has(`${w.key}@${w.lod}`)) continue; // a échoué : on n'insiste pas
       e.requested = w.lod; // on note la demande
+      e.stale = false; // ce calcul partira avec les données à jour
       this.inflight++;
       const worker = this.workers[this.nextWorker]!; // ouvrier suivant
       this.nextWorker = (this.nextWorker + 1) % this.workers.length;
@@ -188,7 +202,7 @@ export class ChunkManager {
       const mesh = this.createMesh(d); // fabrique l'objet 3D
       if (e.mesh) this.removeMesh(e); // remplace l'ancien niveau de détail d'un seul coup (pas de trou)
       e.mesh = mesh;
-      e.lod = d.lod;
+      e.lod = e.stale ? -1 : d.lod; // périmée avant même d'être posée : on la refera tout de suite
       this.scene.add(mesh);
       e.water = this.createWater(d); // l'eau douce, s'il y en a
       if (e.water) this.scene.add(e.water);

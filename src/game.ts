@@ -3,6 +3,10 @@
 
 import { SaveData, readSavedSeed, sanitizeSave } from './core/save';
 import { WEATHER_PRESETS, helpLines, parseConsole } from './core/console';
+import { FelledIndex } from './core/felled';
+import { ITEMS, Inventory, addItem, loadText, startInventory } from './core/inventory';
+import { Woodwork } from './player/woodwork';
+import { WoodHud } from './ui/woodHud';
 import { formatCoords, formatCount, formatHours } from './core/format';
 import { GameConsole } from './ui/gameConsole';
 import { hashSeed } from './core/noise';
@@ -103,6 +107,12 @@ export class Game {
   private villageClock = 0; // temps depuis le dernier rafraîchissement des villages (s)
   private savedWorldVersion = WORLD_VERSION; // version du monde lue dans la sauvegarde
   private plantIndex = 0; // l'espèce choisie pour planter (position dans PLANT_SPECIES)
+  private handHatchet = false; // la hache est dans la main (sinon : la graine choisie)
+  private inventory: Inventory = startInventory(); // ce qu'on porte (relu de la sauvegarde)
+  private readonly felled = new FelledIndex(); // les arbres abattus par le joueur
+  private woodwork!: Woodwork; // abattre, débiter, ramasser
+  private woodHud!: WoodHud; // jauge de l'action et panneau d'inventaire
+  private chopping = false; // un coup de hache est en cours (anime le bras)
   private importing = false; // un import est en cours : on n'enregistre plus la position (elle écraserait celle du fichier)
   private editsReadOnly = false; // vrai si la sauvegarde vient d'un jeu plus récent : on ne touche à rien
   private editClock = 0; // temps depuis le dernier rafraîchissement du dessin (s)
@@ -188,7 +198,8 @@ export class Game {
       toast(`Le terrain a rencontré un problème (${message}). Si des trous apparaissent, recharge la page.`, 'error'),
     );
     this.applyOrigin(); // le rendu (tuiles, grain du sol, vagues) apprend où est l'origine
-    this.controls = new PlayerControls(this.gs.renderer.domElement, this.terrain, save, this.villages);
+    this.controls = new PlayerControls(this.gs.renderer.domElement, this.terrain, save, this.villages, this.felled);
+    this.inventory = save.inventory; // ce qu'on portait en quittant
     this.controls.sensitivity = this.settings.mouseSensitivity;
     this.boat = new BoatDriver(this.gs.scene, this.terrain, this.controls);
     this.boat.onChange = (aboard) => {
@@ -399,6 +410,9 @@ export class Game {
     }
     this.boat.update(dt, now / 1000, this.origin); // le bateau avance et pose la caméra sur le pont (s'il y a lieu)
     this.controls.update(dt, this.gs.camera, this.origin.x, this.origin.z);
+    const work = this.woodwork.update(dt, this.controls.locked && !this.boat.aboard && this.controls.down('KeyF')); // F tenue : la hache travaille
+    this.chopping = work !== null;
+    this.woodHud.setWork(work);
     this.updateAvatar(dt, now / 1000); // bras, mains, boussole (et caméra extérieure)
     this.terrain.warmWater(this.controls.x, this.controls.z, 3500); // prépare les calculs des rivières et lacs autour du joueur (un bloc par image au plus : pas d'à-coup en arrivant)
     this.villageClock += dt;
@@ -558,6 +572,28 @@ export class Game {
     this.controls.onPlantKey = (remove) => this.plantAction(remove);
     this.controls.onObserveKey = () => this.observePlant();
     this.controls.onSpeciesKey = (choice) => this.chooseSpecies(choice);
+    this.woodHud = new WoodHud();
+    this.woodwork = new Woodwork({
+      controls: this.controls,
+      edits: this.edits,
+      felled: this.felled,
+      chunks: this.chunks,
+      getInventory: () => this.inventory,
+      setInventory: (inv) => this.setInventory(inv),
+      refusal: () => (this.boat.aboard || this.controls.fly ? 'Le bois se travaille à pied, sur la terre ferme.' : !this.editsDb ? 'Un instant, le monde se charge…' : this.editsReadOnly ? 'Ce monde vient d\'une version plus récente du jeu : impossible de le modifier.' : null),
+      say: (message) => toast(message, 'info'),
+    });
+    this.controls.onUseKey = () => {
+      if (this.boat.aboard) return; // à bord, F sert à la barre
+      this.handHatchet = true; // la hache passe dans la main
+      this.woodwork.begin();
+    };
+    this.controls.onPickKey = (drop) => {
+      if (this.boat.aboard) return; // à bord, E sert à la barre
+      if (drop) this.woodwork.drop();
+      else this.woodwork.pickUp();
+    };
+    this.controls.onInventoryKey = () => void this.woodHud.toggle(this.inventory);
     this.edits.onChange((c) => {
       this.editClock = 99; // le dessin se met à jour tout de suite
       if (c.added) void this.editsDb?.put(c.added).catch(() => toast('Impossible d\'enregistrer cette construction sur cet appareil.', 'error'));
@@ -580,6 +616,7 @@ export class Game {
     if (this.editsReadOnly) toast('Ce monde a été enregistré par une version plus récente du jeu : tu peux le visiter, pas le modifier.', 'error');
     this.editClock = 99;
     this.villages.setReserved((x, z, r) => this.edits.nearest(x, z, r) !== null); // les constructions relues : les villages se replanifient autour
+    this.woodwork.syncFelled(); // les arbres déjà abattus disparaissent du terrain
   }
 
   // K : pose un cairn devant soi ; Maj+K : retire le plus proche (à 3 m).
@@ -621,6 +658,7 @@ export class Game {
   // P : plante l'espèce choisie 1,6 m devant soi ; Maj+P : arrache la plante la plus proche (à 3 m).
   private plantAction(remove: boolean): void {
     if (!this.plantCheck()) return;
+    if (!remove) this.handHatchet = false; // planter = reprendre la graine en main
     const { x, z, yaw } = this.controls;
     if (remove) {
       const e = this.edits.nearest(x, z, PLANT_INSPECT, 'plant');
@@ -649,9 +687,17 @@ export class Game {
   // Touches 1 à 4 ou molette : change l'espèce à planter.
   private chooseSpecies(choice: number | 'next' | 'previous'): void {
     const n = PLANT_SPECIES.length;
+    this.handHatchet = false; // choisir une graine la met en main
     this.plantIndex = typeof choice === 'number' ? Math.min(n - 1, Math.max(0, choice)) : (this.plantIndex + (choice === 'next' ? 1 : n - 1)) % n;
     const def = PLANTS[PLANT_SPECIES[this.plantIndex]!];
     toast(`À planter : ${def.name} (adulte en ${formatSpan(def.growMs)}). P pour planter.`);
+  }
+
+  // Remplace ce qu'on porte : mis à jour à l'écran et enregistré tout de suite (on ne perd pas un rondin ramassé).
+  private setInventory(inv: Inventory): void {
+    this.inventory = inv;
+    this.woodHud.refresh(inv);
+    this.saveNow();
   }
 
   // ---------- Console (1.47) ----------
@@ -712,6 +758,18 @@ export class Game {
         this.plantIndex = PLANT_SPECIES.indexOf(c.species); // on choisit l'espèce puis on plante, comme avec P
         this.plantAction(false);
         return [lastToast()]; // la réponse du jeu (planté, ou pourquoi c'est refusé)
+      case 'give': {
+        let inv = this.inventory; // on ajoute un par un jusqu'à la limite de charge
+        let given = 0;
+        for (let i = 0; i < c.count; i++) {
+          const next = addItem(inv, c.item);
+          if (!next) break;
+          inv = next;
+          given++;
+        }
+        if (given > 0) this.setInventory(inv);
+        return [given === c.count ? `Donné : ${given} ${given > 1 ? ITEMS[c.item].plural : ITEMS[c.item].name}.` : `Trop lourd : seulement ${given} donné${given > 1 ? 's' : ''} (${loadText(this.inventory)}).`];
+      }
       case 'plants': {
         const n = this.edits.all().filter((e) => e.type === 'plant').length;
         return [n === 0 ? 'Aucune plante posée.' : `${n} plante${n > 1 ? 's' : ''} posée${n > 1 ? 's' : ''}.`];
@@ -803,7 +861,8 @@ export class Game {
       raise: c.locked && c.down('KeyG') ? 1 : 0,
       blend: this.viewBlend,
       showHands: this.settings.showHands,
-      held: this.boat.aboard || c.fly ? null : PLANT_SPECIES[this.plantIndex] ?? null, // la graine choisie, tenue à pied
+      held: this.boat.aboard || c.fly ? null : this.handHatchet ? 'hatchet' : PLANT_SPECIES[this.plantIndex] ?? null, // la hache ou la graine choisie, tenue à pied
+      chopping: this.chopping,
     });
     if (this.viewBlend > 0) {
       // Troisième personne : la caméra recule derrière l'épaule, sans passer sous le sol.
@@ -1063,6 +1122,7 @@ export class Game {
       y: shore ? this.terrain.heightAt(shore.x, shore.z) + 1.7 : this.controls.y,
       yaw: shore ? shore.yaw : this.controls.yaw,
       pitch: this.controls.pitch,
+      inventory: this.inventory, // ce qu'on porte
       savedAt: worldClock.now(), // quand on a quitté : servira au journal de bord au retour
       fly: shore ? false : this.controls.fly,
       worldVersion: this.savedWorldVersion, // le monde garde son numéro d'origine
@@ -1161,6 +1221,15 @@ export class Game {
         if (PLANT_SPECIES.includes(species as PlantSpecies)) this.plantIndex = PLANT_SPECIES.indexOf(species as PlantSpecies); // essais : plante sans capturer la souris
         this.plantAction(false);
       },
+      chop: (seconds) => {
+        // essais : fait travailler la hache pendant `seconds` secondes (par pas de 0,1 s), sans capturer la souris
+        let last: unknown = null;
+        for (let t = 0; t < seconds; t += 0.1) last = this.woodwork.update(0.1, true);
+        return last;
+      },
+      pick: (drop) => (drop ? this.woodwork.drop() : this.woodwork.pickUp()), // essais : E / Maj+E
+      inventory: () => ({ ...this.inventory, load: loadText(this.inventory) }),
+      wood: () => this.edits.all().filter((e) => ['stump', 'trunk', 'log'].includes(e.type)).map((e) => ({ id: e.id, type: e.type, x: Math.round(e.x * 10) / 10, z: Math.round(e.z * 10) / 10, size: e.size, kind: e.kind })),
       plants: () => this.edits.all().filter((e) => e.type === 'plant').map((e) => ({ id: e.id, species: e.species ?? '', x: e.x, z: e.z, plantedAt: e.t, text: e.species ? plantInfo(e.species, e.t, worldClock.now()) : '' })),
       edits: () => ({ count: this.edits.size, shown: this.editObjects.count, persistent: this.editsDb?.persistent ?? null, worldVersion: WORLD_VERSION, list: this.edits.all().slice(0, 20).map((e) => ({ id: e.id, x: e.x, z: e.z })) }),
       compass: () => (this.compass ? { card: this.compass.card, text: compassText(bearingFromYaw(this.controls.yaw)) } : null),

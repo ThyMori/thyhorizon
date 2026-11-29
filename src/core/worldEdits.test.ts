@@ -64,3 +64,24 @@ describe('liste', () => {
     expect(s.add('cairn', 0, 0, 0, 1)).toBeNull();
   });
 });
+
+describe('bois (1.49)', () => {
+  it('souche, tronc et rondin gardent taille et essence, nettoyées', () => {
+    const e = sanitizeEdit({ ...good, type: 'stump', size: 99, kind: 'conifer' })!;
+    expect(e.size).toBe(4); // taille plafonnée
+    expect(e.kind).toBe('conifer');
+    expect(sanitizeEdit({ ...good, type: 'log', size: 0.01, kind: 'banane' })!.kind).toBe('broadleaf'); // essence inconnue : feuillu
+    expect(sanitizeEdit({ ...good, type: 'trunk' })!.size).toBeGreaterThanOrEqual(0.2);
+  });
+  it('un cairn n\'a ni taille ni essence', () => {
+    const e = sanitizeEdit({ ...good, size: 2, kind: 'conifer' })!;
+    expect(e.size).toBeUndefined();
+    expect(e.kind).toBeUndefined();
+  });
+  it('add() enregistre le bois', () => {
+    const s = new EditStore();
+    const e = s.add('stump', 1, 2, 0, 5, undefined, undefined, undefined, { size: 1.5, kind: 'acacia' })!;
+    expect(e.size).toBe(1.5);
+    expect(e.kind).toBe('acacia');
+  });
+});

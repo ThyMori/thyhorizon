@@ -24,6 +24,7 @@ export type ConsoleCommand =
   | { kind: 'fly' } // bascule le vol libre
   | { kind: 'plant'; species: PlantSpecies } // plante devant soi
   | { kind: 'plants' } // compte les plantes posées
+  | { kind: 'give'; item: 'hatchet' | 'log'; count: number } // donne des objets (essais)
   | { kind: 'weather'; preset: WeatherPresetId } // impose un temps (ou 'auto' pour le rendre au jeu)
   | { kind: 'temperature'; value: number | null } // impose une température en °C (null = calculée)
   | { kind: 'snow'; cover: number } // impose la neige au sol (0 à 1)
@@ -62,6 +63,7 @@ export const COMMAND_DOCS: readonly CommandDoc[] = [
   { name: 'vol', aliases: ['fly'], usage: 'vol', help: 'active ou coupe le vol libre' },
   { name: 'plante', aliases: ['planter'], usage: 'plante chene', help: 'plante devant toi (carotte, tournesol, noisetier, chene)' },
   { name: 'plantes', aliases: [], usage: 'plantes', help: 'compte tes plantes' },
+  { name: 'donner', aliases: ['give'], usage: 'donner rondin 2', help: 'te donne des objets (hache, rondin) dans la limite de la charge' },
   { name: 'meteo', aliases: [], usage: 'meteo pluie', help: 'impose le temps : clair, nuageux, pluie, averse, brouillard, auto' },
   { name: 'temperature', aliases: ['temp'], usage: 'temperature -5', help: 'impose la température en °C (auto = calculée)' },
   { name: 'neige', aliases: [], usage: 'neige 1', help: 'neige au sol, de 0 (aucune) à 1 (épaisse)' },
@@ -207,6 +209,14 @@ export function parseConsole(line: string): ParseResult {
     }
     case 'plantes':
       return { ok: true, command: { kind: 'plants' } };
+    case 'donner': {
+      const word = args[0] ?? '';
+      const item = word === 'hache' || word === 'haches' ? 'hatchet' : word === 'rondin' || word === 'rondins' ? 'log' : null; // objet demandé
+      if (!item) return bad('Objet inconnu (hache, rondin).');
+      const count = args[1] === undefined ? 1 : toNumber(args[1]); // quantité, 1 par défaut
+      if (count === null || !Number.isInteger(count) || count < 1 || count > 10) return bad('Quantité : un entier de 1 à 10.');
+      return { ok: true, command: { kind: 'give', item, count } };
+    }
     case 'meteo': {
       const id = args[0] as WeatherPresetId | undefined;
       return id !== undefined && Object.prototype.hasOwnProperty.call(WEATHER_PRESETS, id) ? { ok: true, command: { kind: 'weather', preset: id } } : bad('Temps inconnu (clair, nuageux, pluie, averse, brouillard, auto).');

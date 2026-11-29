@@ -8,7 +8,7 @@ import { wrapPi } from '../core/compass';
 import { clamp, lerp } from '../core/math';
 import { HOLD_COMPASS, HOLD_SEED, RELAXED, blendPose } from '../core/handPose';
 import { PLANT_SPECIES, type PlantSpecies } from '../core/plants';
-import { buildHeld } from './heldItem';
+import { buildHatchet, buildHeld } from './heldItem';
 import { CompassModel } from './compassModel';
 import { Hand } from './hand';
 
@@ -35,7 +35,8 @@ export interface AvatarFrame {
   raise: number; // 0 = boussole tenue bas, 1 = levée devant les yeux pour la lire
   blend: number; // 0 = première personne, 1 = troisième
   showHands: boolean; // réglage : montrer les bras en première personne
-  held: PlantSpecies | null; // ce qu'on tient dans la main droite (la graine à planter), ou rien
+  held: PlantSpecies | 'hatchet' | null; // ce qu'on tient dans la main droite (la graine à planter ou la hache), ou rien
+  chopping: boolean; // un coup de hache est en cours : le bras balance
 }
 
 // Pose un cylindre de rayon fixe entre deux points (le cylindre de base a une hauteur de 1).
@@ -96,7 +97,8 @@ export class Avatar {
   private bodyYaw = 0;
   private raise = 0;
   private holdBlend = 0; // 0 = main droite détendue, 1 = elle porte la graine (se fait en douceur)
-  private readonly held = new Map<PlantSpecies, THREE.Group>(); // un objet tenu par espèce, un seul visible
+  private readonly held = new Map<PlantSpecies | 'hatchet', THREE.Group>(); // un objet tenu par espèce (et la hache), un seul visible
+  private swing = 0; // phase du balancement de la hache
   private phase = 0; // phase de la marche
   private shadows = false;
   private first = true;
@@ -117,6 +119,10 @@ export class Avatar {
       this.right.hand.root.add(item); // dans la main droite : il la suit
       this.held.set(sp, item);
     }
+    const hatchet = buildHatchet();
+    hatchet.visible = false;
+    this.right.hand.root.add(hatchet);
+    this.held.set('hatchet', hatchet);
     this.buildBody();
     this.group.traverse((o) => (o.frustumCulled = false)); // les pièces bougent à chaque image : pas de découpage par la caméra
     parent.add(this.group);
@@ -212,7 +218,8 @@ export class Avatar {
 
     // Main droite : détendue, ou tendue paume en l'air pour porter la graine à planter.
     const h = this.holdBlend;
-    const wristR = toWorld(lerp(0.2, 0.17, h) + Math.sin(this.phase + Math.PI) * 0.008 * sway, lerp(-0.255, -0.285, h) + Math.sin(this.phase * 2 + 1) * 0.01 * sway - breathe, -0.4);
+    const lift = f.chopping ? Math.max(0, Math.sin(this.swing)) : 0; // la main monte avec la hache
+    const wristR = toWorld(lerp(0.2, 0.17, h) + Math.sin(this.phase + Math.PI) * 0.008 * sway, lerp(-0.255, -0.285, h) + lift * 0.1 + Math.sin(this.phase * 2 + 1) * 0.01 * sway - breathe, -0.4 + lift * 0.05);
     const qRelax = qView
       .clone()
       .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, 0, 0)))
@@ -223,6 +230,9 @@ export class Avatar {
       .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.45, 0, 0))) // même inclinaison que la main gauche
       .multiply(Q0)
       .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0))); // paume vers le haut
+    if (f.chopping) this.swing += dt * 7.5; // la hache monte et descend pendant le travail
+    const hit = f.chopping ? Math.max(0, Math.sin(this.swing)) : 0; // 0 au repos, 1 en haut du geste
+    qHold.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.9 * hit, 0, 0))); // le poignet relève la hache
     const qR = qRelax.slerp(qHold, h); // passage en douceur de l'une à l'autre
     this.right.hand.root.position.copy(wristR);
     this.right.hand.root.quaternion.copy(qR);

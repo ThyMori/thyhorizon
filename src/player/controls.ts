@@ -7,6 +7,7 @@ import { CROUCH_EYE_HEIGHT, EYE_HEIGHT, MoveInput, flyDelta, keyLookDelta, smoot
 import type { SaveData } from '../core/save';
 import type { Terrain } from '../core/terrain';
 import { RockObstacles } from '../core/rockCollide';
+import { FelledIndex, combineBlockers } from '../core/felled';
 import { PLAYER_RADIUS, TreeObstacles } from '../core/treeCollide';
 import type { VillageSystem } from '../core/villageSystem';
 
@@ -30,6 +31,9 @@ export class PlayerControls {
   onEditKey: ((remove: boolean) => void) | null = null; // appelé quand on appuie sur K (pose un cairn) ou Maj+K (retire le plus proche)
   onPlantKey: ((remove: boolean) => void) | null = null; // P : planter ; Maj+P : arracher la plante la plus proche
   onObserveKey: (() => void) | null = null; // O : observer la plante la plus proche
+  onUseKey: (() => void) | null = null; // F : début d'un travail à la hache (la suite se lit tant que F est tenue)
+  onPickKey: ((drop: boolean) => void) | null = null; // E : ramasser ; Maj+E : poser
+  onInventoryKey: (() => void) | null = null; // J : l'inventaire
   onSpeciesKey: ((choice: number | 'next' | 'previous') => void) | null = null; // touches 1 à 4 (0 à 3) ou molette : choisir l'espèce à planter
   onConstellationsKey: (() => void) | null = null; // appelé quand on appuie sur L (constellations)
   onMapKey: (() => void) | null = null; // appelé quand on appuie sur M (carte du monde)
@@ -41,7 +45,7 @@ export class PlayerControls {
   touchRun = false; // bouton « Courir » enfoncé (ou joystick à fond)
   touchUp = 0; // vol au doigt : +1 monte, -1 descend, 0 stable
   private readonly keys = new Set<string>(); // touches physiques actuellement enfoncées
-  private readonly trees: TreeObstacles; // les troncs d'arbres autour de nous (on ne les traverse pas)
+  readonly trees: TreeObstacles; // les troncs d'arbres autour de nous (on ne les traverse pas)
   private readonly rocks: RockObstacles; // les rochers autour de nous (on ne les traverse pas non plus)
   crouching = false; // accroupi (touche C tenue, à pied) ?
   private blockedCooldown = 0; // évite d'afficher le message d'eau à chaque image
@@ -51,6 +55,7 @@ export class PlayerControls {
     private readonly terrain: Terrain,
     save: SaveData,
     private readonly villages: VillageSystem | null = null, // les villages : on n'y traverse pas les murs, et les arbres en sont absents
+    felled: FelledIndex = new FelledIndex(), // les arbres abattus par le joueur : ils ne sont plus là, donc plus de collision
   ) {
     this.x = save.x;
     this.z = save.z;
@@ -58,7 +63,7 @@ export class PlayerControls {
     this.yaw = save.yaw;
     this.pitch = save.pitch;
     this.fly = save.fly;
-    this.trees = new TreeObstacles(terrain, villages ? (cx, cz, size) => villages.blockerForChunk(cx, cz, size) : null);
+    this.trees = new TreeObstacles(terrain, (cx, cz, size) => combineBlockers(villages ? villages.blockerForChunk(cx, cz, size) : null, felled.blockerForChunk(cx, cz)));
     this.rocks = new RockObstacles(terrain, villages ? (cx, cz, size) => villages.blockerForChunk(cx, cz, size) : null);
     window.addEventListener('keydown', (e) => this.onKeyDown(e));
     window.addEventListener('wheel', (e) => {
@@ -195,6 +200,9 @@ export class PlayerControls {
     if (e.code === 'KeyK') this.onEditKey?.(e.shiftKey); // K : poser un cairn ; Maj+K : retirer le plus proche
     if (e.code === 'KeyP') this.onPlantKey?.(e.shiftKey); // P : planter ; Maj+P : arracher
     if (e.code === 'KeyO') this.onObserveKey?.(); // O : observer une plante
+    if (e.code === 'KeyF' && !e.repeat) this.onUseKey?.(); // F (tenue) : travailler avec la hache ; l'avancement se lit avec down('KeyF')
+    if (e.code === 'KeyE' && !e.repeat) this.onPickKey?.(e.shiftKey); // E : ramasser le rondin le plus proche ; Maj+E : en poser un
+    if (e.code === 'KeyJ') this.onInventoryKey?.(); // J : ouvrir ou fermer l'inventaire
     if (/^Digit[1-4]$/.test(e.code)) this.onSpeciesKey?.(Number(e.code.slice(5)) - 1); // 1 à 4 : choisir la plante
     if (e.code === 'KeyL') this.onConstellationsKey?.(); // L : traits des constellations
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); // pas de défilement de page

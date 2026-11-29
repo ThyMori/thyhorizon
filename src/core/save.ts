@@ -3,6 +3,7 @@
 // Ce qui est lu depuis le stockage passe TOUJOURS par sanitizeSave : si la cible n'existe plus
 // (graine différente, position sous l'eau profonde, données abîmées), on retombe sur un départ valide.
 
+import { Inventory, sanitizeInventory, startInventory } from './inventory';
 import { clamp } from './math';
 import { Terrain, findSpawn } from './terrain';
 import { isWalkable } from './movement';
@@ -22,6 +23,7 @@ export interface SaveData {
   savedAt: number; // instant de l'enregistrement (ms depuis 1970, horloge du monde) ; 0 = inconnu (ancienne sauvegarde)
   fly: boolean; // vol libre actif
   worldVersion: number; // version du monde (voir worldVersion.ts) sur laquelle cette partie a été jouée
+  inventory: Inventory; // ce qu'on porte (1.49) ; absent d'une ancienne sauvegarde = la hache de départ
 }
 
 // Lit la graine d'une sauvegarde brute (ou la graine par défaut).
@@ -33,7 +35,7 @@ export function readSavedSeed(raw: unknown): string {
 // Sauvegarde de départ pour un nouveau monde.
 export function defaultSave(terrain: Terrain, seed: string): SaveData {
   const s = findSpawn(terrain); // point de départ sur la plage
-  return { version: 2, seed, x: s.x, z: s.z, y: terrain.heightAt(s.x, s.z) + 1.7, yaw: s.yaw, pitch: s.pitch, savedAt: 0, fly: false, worldVersion: WORLD_VERSION };
+  return { version: 2, seed, x: s.x, z: s.z, y: terrain.heightAt(s.x, s.z) + 1.7, yaw: s.yaw, pitch: s.pitch, savedAt: 0, fly: false, worldVersion: WORLD_VERSION, inventory: startInventory() };
 }
 
 // Nettoie une sauvegarde brute pour ce terrain. La position redevient celle du départ si elle n'est plus valable.
@@ -41,7 +43,7 @@ export function sanitizeSave(raw: unknown, terrain: Terrain, seed: string): Save
   const fallback = defaultSave(terrain, seed); // départ par défaut
   if (typeof raw !== 'object' || raw === null) return fallback; // rien de lisible
   const r = raw as Record<string, unknown>;
-  if (readSavedSeed(raw) !== seed) return fallback; // la sauvegarde appartient à un autre monde
+  if (readSavedSeed(raw) !== seed) return fallback; // la sauvegarde appartient à un autre monde (ses affaires aussi)
   const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d); // nombre valide ou repli
   const x = num(r.x, NaN);
   const z = num(r.z, NaN);
@@ -59,5 +61,6 @@ export function sanitizeSave(raw: unknown, terrain: Terrain, seed: string): Save
     savedAt: clamp(num(r.savedAt, 0), 0, 8.64e15), // ancienne sauvegarde sans date : inconnu
     fly: positionOk && fly,
     worldVersion: readWorldVersion(raw), // on garde le numéro de la sauvegarde (absent = 1)
+    inventory: sanitizeInventory(r.inventory), // ce qu'on porte reste, même si la position a dû revenir au départ
   };
 }

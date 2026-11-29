@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.49.0 — 2026-11-29
+
+Abattre un arbre à la hache, souche, tronc, rondins, inventaire avec poids (étape 3a)
+
 ## 1.48.0 — 2026-11-29
 
 Motte de terre à l'endroit planté ; la graine choisie est tenue dans la main droite

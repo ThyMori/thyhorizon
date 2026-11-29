@@ -2,9 +2,11 @@
 // On ne dessine que celles qui sont près du joueur. Positions en repère du rendu (monde − origine flottante) : jamais de coordonnée du monde pour la carte graphique.
 
 import * as THREE from 'three';
+import { stumpState } from '../core/forestry';
 import { PLANTS, growth, plantHeight } from '../core/plants';
 import type { EditStore, WorldEdit } from '../core/worldEdits';
 import { buildPlant } from './plantModel';
+import { STUMP_HEIGHT, buildLog, buildStump, buildTrunk, stumpMaterials } from './woodModel';
 
 const SHOW_RADIUS = 250; // on dessine ce qui est à moins de 250 m
 const STONE_GEO = new THREE.IcosahedronGeometry(1, 1); // une pierre arrondie, partagée par toutes
@@ -31,6 +33,42 @@ function buildPlanted(species: NonNullable<WorldEdit['species']>, id: string): T
   plant.name = 'plant'; // retrouvée plus tard pour la faire grandir
   g.add(plant);
   return g;
+}
+
+// Fabrique ce qu'il faut pour une modification, selon son type.
+function buildEdit(e: WorldEdit): THREE.Group {
+  if (e.type === 'plant' && e.species) return buildPlanted(e.species, e.id); // une plante (avec sa motte)
+  if (e.type === 'stump') {
+    const g = buildStump(e);
+    const sprout = buildPlant('oak', e.id); // un éventuel rejet : un jeune chêne qui repousse de la souche
+    sprout.name = 'sprout';
+    sprout.visible = false;
+    sprout.position.set(0.12, 0.3, 0.05);
+    g.add(sprout);
+    return g;
+  }
+  if (e.type === 'trunk') return buildTrunk(e);
+  if (e.type === 'log') return buildLog(e);
+  return buildCairn(e); // un cairn
+}
+
+// Met à jour une souche selon le temps : son état (fraîche, vieillie, pourrie, disparue) et son rejet éventuel. Tout se calcule depuis la date d'abattage.
+function updateStump(g: THREE.Group, e: WorldEdit, nowMs: number): void {
+  const st = stumpState(e.id, e.t, nowMs);
+  const m = g.getObjectByName('stump') as THREE.Mesh | undefined; // le cylindre de la souche
+  if (m) {
+    m.visible = st.stage !== 'gone'; // pourrie jusqu'au bout : plus rien
+    m.material = stumpMaterials(e.kind ?? 'broadleaf', st.stage === 'gone' ? 'rotten' : st.stage);
+    const k = 1 - 0.55 * st.rot; // elle s'affaisse en pourrissant
+    m.scale.y = STUMP_HEIGHT * k;
+    m.position.y = (STUMP_HEIGHT * k) / 2 - 0.05;
+  }
+  const sprout = g.getObjectByName('sprout');
+  if (sprout) {
+    const grown = st.sproutAt !== null && nowMs >= st.sproutAt; // un rejet est-il sorti ?
+    sprout.visible = grown;
+    if (grown && st.sproutAt !== null) sprout.scale.setScalar(plantHeight('oak', growth('oak', st.sproutAt, nowMs)));
+  }
 }
 
 // Fabrique un cairn : cinq pierres empilées, de plus en plus petites, un peu décalées.
@@ -66,13 +104,14 @@ export class EditObjects {
       keep.add(e.id);
       let g = this.shown.get(e.id);
       if (!g) {
-        g = e.type === 'plant' && e.species ? buildPlanted(e.species, e.id) : buildCairn(e); // une plante (avec sa motte) ou un cairn
-        g.rotation.y = e.yaw;
+        g = buildEdit(e); // une plante, un cairn, une souche, un tronc ou un rondin
+        g.rotation.y = e.type === 'trunk' || e.type === 'log' ? -e.yaw : e.yaw; // tronc et rondin : leur axe +X pointe dans la direction notée (angle dans le plan x/z)
         this.scene.add(g);
         this.shown.set(e.id, g);
         this.baseY.set(e.id, heightAt(e.x, e.z)); // le sol sous le cairn
       }
       g.position.set(e.x - ox, this.baseY.get(e.id) ?? 0, e.z - oz); // repère du rendu
+      if (e.type === 'stump') updateStump(g, e, nowMs); // la souche vieillit
       if (e.type === 'plant' && e.species) g.getObjectByName('plant')?.scale.setScalar(plantHeight(e.species, growth(e.species, e.t, nowMs))); // la plante grandit avec le temps écoulé depuis sa plantation ; la motte garde sa taille
     }
     for (const [id, g] of this.shown) {

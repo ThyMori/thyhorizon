@@ -81,3 +81,20 @@ export function buildHeld(species: PlantSpecies): THREE.Group {
   wrapper.position.set(0, 0.058, -0.0155); // au creux de la paume, juste au-dessus de sa surface
   return wrapper;
 }
+
+const HANDLE = mat(0x8a6238); // manche de bois
+const STEEL = mat(0x9aa2a8); // fer de la hache
+
+// La hache : un manche dans le poing et un fer qui dépasse devant. Repère de la main : +Y vers les doigts, −Z côté paume.
+// Le groupe est déjà placé : il sort du poing vers l'avant, le fer tourné vers le haut du geste.
+export function buildHatchet(): THREE.Group {
+  const wrapper = new THREE.Group();
+  const item = new THREE.Group();
+  part(item, new THREE.CylinderGeometry(1, 1, 1, 8), HANDLE, [0, 0.0, 0.05], [0.011, 0.36, 0.011], [Math.PI / 2, 0, 0]); // le manche, couché vers l'avant (+Z de l'objet)
+  part(item, new THREE.BoxGeometry(1, 1, 1), STEEL, [0, 0.03, 0.23], [0.012, 0.075, 0.085]); // la tête (plaque de fer)
+  part(item, new THREE.BoxGeometry(1, 1, 1), STEEL, [0, 0.0, 0.2], [0.02, 0.03, 0.05]); // la douille
+  wrapper.add(item);
+  wrapper.rotation.x = -Math.PI / 2; // même passage de repère que les graines
+  wrapper.position.set(0, 0.045, -0.0155);
+  return wrapper;
+}

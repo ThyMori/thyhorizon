@@ -461,7 +461,7 @@ Sans objet : jeu local, sans compte ni serveur.
 - **Commandes** (accents et majuscules sans importance) : `aide`, `avance 30j` (s, min, h, j, sem, mois, an ; négatif = recule ; cumulable : `avance 1j 12h`), `heure 14:30`, `jour 200`, `reel` (heure réelle), `horloge`, `tp sahara` ou `tp 48.7 -3.4`, `vol`, `plante chene`, `plantes`, `meteo pluie` (clair, nuageux, pluie, averse, brouillard, auto), `temperature -5` (ou auto), `neige 0,5`, `position`.
 - **Attention au temps décalé** : `avance`, `heure` et `jour` décalent l'horloge du monde, ce décalage disparaît au rechargement. Une plante posée pendant un décalage garde sa date décalée (elle aurait l'air « pas encore plantée » après rechargement). `reel` revient à l'heure réelle ; l'horloge dit « décalé de … » quand c'est le cas.
 - Le code : `core/console.ts` (pur, testé : lit une ligne et rend une commande typée ou une phrase d'erreur), `ui/gameConsole.ts` (la ligne et le journal), `Game.runConsole` (exécute). `?debug` reste pour les essais automatiques.
-- Pas encore : `donner` (objets), il n'y a pas d'inventaire avant l'étape 3 ; il s'ajoutera à `COMMAND_DOCS` à ce moment-là.
+- `donner` (objets) a été ajouté en 1.49 avec l'inventaire.
 - Vérifié : 19 tests de lecture des commandes ; en navigateur sans `?debug`, ouverture par ² et /, chaque commande répond (avance de 30 jours, heure, téléportation au Sahara, chêne planté, météo, neige, position), Tab, Échap ; fenêtre à 360 px sans débordement ; aucune erreur. Pas vérifié : avec un vrai clavier AZERTY (j'ai simulé les touches), ni sur téléphone.
 
 ## 1.48 — Motte de terre et graine dans la main
@@ -470,6 +470,18 @@ Sans objet : jeu local, sans compte ni serveur.
 - **La main droite porte la graine choisie**, paume vers le haut, quand tu es à pied : une petite carotte, des graines rayées de tournesol, des noisettes, des glands (`render/heldItem.ts`, un peu plus gros que nature pour rester lisibles). La molette ou 1 à 4 changent l'objet tenu. À bord ou en vol, la main reste détendue et vide. Le passage détendue / paume en l'air est adouci (`HOLD_SEED` dans `core/handPose.ts`).
 - Vérifié : 741 tests (dont celui des mottes et de la pose) ; captures en navigateur : motte de carotte et de chêne visibles au sol, glands et carotte dans la main droite, aucune erreur. Pas vérifié : la graine de tournesol vue de près (elle est petite : ~1,5 cm, grossie ×1,8), le rendu sur téléphone.
 - Pas encore : la motte ne disparaît pas quand la plante est adulte (voulu : repère permanent), et l'objet tenu ne s'anime pas au moment de planter.
+
+## 1.49 — Abattre, souche, rondins (étape 3a de la feuille de route)
+
+Inspiré de Wurm : le bois se gagne par des gestes répétés, les gros arbres donnent plus, les rondins sont lourds, on ne porte pas tout.
+- **F (maintenue)** : la hache passe dans la main droite et frappe l'arbre en face (jusqu'à 2,6 m). Une jauge en bas d'écran montre l'avancement ; relâcher met le travail en pause, il reprend où il en était. Durée : `3 + 4 × taille` secondes (`core/forestry.ts`). L'arbre ne tombe pas tout seul : quand la jauge est pleine, la **souche** reste et un **tronc couché** apparaît.
+- **F maintenue sur le tronc couché** le débite en **rondins** (1 à 5 selon la taille de l'arbre, 1,7 m chacun).
+- **E** ramasse le rondin le plus proche ; **Maj+E** en pose un devant toi ; **J** montre l'inventaire. Charge maximale **60 kg** : la hache (2 kg, jamais perdue ni posée) et deux rondins (24 kg chacun). Trop lourd : un message le dit.
+- **La souche suit les dates** (`stumpState`, aucun état stocké) : 40 % repoussent (un jeune chêne apparaît après 60 à 150 jours) ; les autres vieillissent, s'assombrissent, rapetissent puis disparaissent au bout de 1 à 3 ans. Avec l'avance rapide de la console (`avance 400j`), on le voit.
+- **Les arbres abattus disparaissent aussi du terrain et de la collision** : la liste des arbres abattus (`core/felled.ts`) est envoyée au worker, qui exclut ces arbres ; les tuiles concernées sont refaites.
+- Console : `donner rondin 2`, `donner hache`. Essais (`?debug`) : `__thy.chop(secondes)`, `__thy.pick(drop)`, `__thy.inventory()`, `__thy.wood()`.
+- Sauvegarde : l'inventaire est dans la sauvegarde (`SaveData.inventory`, nettoyé par `sanitizeInventory`) ; souches, troncs et rondins sont des constructions (`stump`/`trunk`/`log`, avec `size` et `kind`), donc exportés et importés comme le reste.
+- Pas encore (3b) : planches (scie), mur de 2 m (clic pose, Maj+clic retire). Limites : l'avancement d'un coup de hache en cours n'est pas gardé si on recharge la page ; pas de son de hache ; le rejet d'une souche est toujours un jeune chêne ; les arbres lointains (niveau de détail 2) ne sont pas retirés.
 
 ## Feuille de route
 **Planète cousine de la Terre** (monde inventé, relief et climats guidés par la vraie Terre, départ à Lannion) :
@@ -561,7 +573,7 @@ La route se calcule au retour, à partir de la météo de la période écoulée.
 |---|---|---|
 | 1 ✅ | Horloge unique et sauvegarde des modifications | Une marque posée dans le monde est retrouvée après fermeture, export et import compris |
 | 2 ✅ | Planter et cultiver | La taille correspond au temps écoulé, vérifié avec l'avance rapide de test |
-| 3 | Couper, obtenir du bois, poser un mur | Le mur et le stock de bois sont retrouvés le lendemain |
+| 3 (3a ✅ 1.49) | Couper, obtenir du bois, poser un mur | Le mur et le stock de bois sont retrouvés le lendemain |
 | 4 | Bâtir une maison en chantier | Le chantier avance en mon absence ; la maison devient un refuge |
 | 5 | Survie et réglage de difficulté | Manger, dormir, avoir froid, mourir et revenir au refuge ; aucun effet sur le personnage pendant l'absence |
 | 6 | Journal de bord au retour | Il dit ce qui a changé depuis la dernière visite |

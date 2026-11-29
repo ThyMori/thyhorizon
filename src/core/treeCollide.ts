@@ -42,8 +42,13 @@ export class TreeObstacles {
   // `blockerFor` : les endroits dégagés (villages) où les arbres ne poussent pas, pour que la collision suive le dessin.
   constructor(private readonly terrain: Terrain, private readonly blockerFor: ((cx: number, cz: number, size: number) => ((x: number, z: number) => boolean) | null) | null = null) {}
 
+  // Oublie les arbres en mémoire (un arbre vient d'être abattu : la liste doit être refaite).
+  clear(): void {
+    this.cache.clear();
+  }
+
   // Arbres des tuiles voisines du point (x, z).
-  private nearby(x: number, z: number): Tree[] {
+  nearby(x: number, z: number): Tree[] {
     const cx = Math.floor(x / CHUNK_SIZE);
     const cz = Math.floor(z / CHUNK_SIZE);
     const out: Tree[] = [];

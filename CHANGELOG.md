@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.50.1 — 2026-12-03
+
+Feuille de route : signaux d'alerte avant de changer de moteur (README)
+
 ## 1.50.0 — 2026-11-29
 
 Scie et planches, murs de bois de 2 m sur grille (étape 3b)

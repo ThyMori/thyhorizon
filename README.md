@@ -618,3 +618,27 @@ Une petite amélioration à la fois (comportement à la voile, houle, courant, v
 À confirmer avant l'étape concernée (déjà notés dans la feuille) : perte de ce que je porte à la mort ; gestes courts et gros chantiers (avant l'étape 3) ; ancre et bateau en absence ; données météo passées disponibles.
 
 En ligne : https://horizon.thierry-morin.com (depuis 1.0.2).
+
+## Moteur : signaux d'alerte avant de changer de technologie (décidé le 3 décembre 2026)
+**Décision** : on reste en TypeScript + Three.js + Vite tant qu'aucun signal ci-dessous n'apparaît. Le langage n'est pas le problème : les vraies limites sont celles du navigateur (mémoire d'un onglet, rendu WebGL, calcul sur un seul cœur). Changer de moteur sans problème mesuré coûterait des mois pour rien.
+
+Les seuils chiffrés sont des **propositions à confirmer** par Thierry ; ils se mesurent sur son PC (Dell Latitude 5320, carte graphique intégrée Intel Iris Xe), avec `?debug` (`window.__thy`) pour les statistiques.
+
+| Signal | Comment le constater | Pourquoi c'est un vrai mur |
+|---|---|---|
+| Fluidité | Moins de 30 images/s sur ton PC, réglages par défaut, dans une scène chargée (village, forêt, mer), après les optimisations habituelles (niveaux de détail, budgets de sommets) | Le rendu WebGL de Three.js est au bout de ce que fait la carte graphique intégrée |
+| Monde peuplé (étape 7) | Le calcul de la simulation dépasse environ 8 ms par image (budget de 16,7 ms à 60 images/s), même déplacé dans un Web Worker (calcul en arrière-plan) | JavaScript n'exploite pas bien plusieurs cœurs ; beaucoup d'habitants en continu devient lourd |
+| Sauvegardes | Le navigateur refuse d'écrire (quota d'IndexedDB dépassé), ou le plafond de 20 000 constructions (`worldEdits.ts`) est atteint en jouant normalement | Le navigateur limite l'espace de stockage d'une page |
+| Mémoire | L'onglet plante ou se recharge seul (message « Aïe ! » / « Aw, Snap ») après une longue session | Un onglet a un plafond de mémoire que l'on ne contrôle pas |
+| Océan | Une houle fine, de l'écume ou des reflets voulus sont impossibles à 60 images/s sur ta carte graphique avec Three.js | Un océan très réaliste est un calcul lourd pour le navigateur |
+
+**Ce qui n'est PAS un signal** : l'envie d'un rendu plus photoréaliste « parce que d'autres jeux l'ont », ou la peur sans mesure. On mesure d'abord.
+
+**Si un signal apparaît** : on compare **Godot** (gratuit, léger, utilisable en C#) et **Unity** (C#, très documenté, océans prêts à l'emploi ; Unreal est trop lourd pour la carte graphique actuelle) en prototypant UNIQUEMENT l'élément bloquant (par exemple l'océan ou la foule), avant de décider.
+
+**Ce qui se réutiliserait** :
+- les données : `src/data/` (relief, climat Köppen, villes, étoiles), le format du fichier d'export ;
+- les algorithmes et leurs tests : la logique pure de `src/core/` (terrain, soleil, vent, voilier, villages, saisons) est du code sans DOM ni réseau, donc facile à traduire ; les tests `*.test.ts` servent alors de cahier des charges ;
+- la feuille de route et les règles ci-dessus.
+
+**Ce qu'il faudrait refaire** : l'affichage (shaders, maillages, interface) ET la traduction de la logique de TypeScript en C# (c'est une réécriture guidée par les tests, pas une copie).
